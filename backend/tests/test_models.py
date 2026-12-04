@@ -11,7 +11,17 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, SQLModel
 
 from deskspace_backend.core.config import settings
-from deskspace_backend.models import Category, Product, User, UserRole
+from deskspace_backend.models import (
+    Address,
+    Category,
+    Order,
+    OrderStatus,
+    PaymentMethod,
+    PaymentStatus,
+    Product,
+    User,
+    UserRole,
+)
 
 
 @pytest.fixture(scope="session")
@@ -1041,3 +1051,1165 @@ def test_product_category_on_delete_restrict(session):
 
     assert refreshed_category is not None
     assert refreshed_product is not None
+
+
+# ---------------------------------------------------------------------------
+# Helper factories
+# ---------------------------------------------------------------------------
+
+
+def _create_user(session, email="helper@example.com", first_name="Helper", last_name="User"):
+    """Helper to create a user for address/order tests."""
+    user = User(
+        email=email,
+        password_hash="hashed_password",
+        first_name=first_name,
+        last_name=last_name,
+    )
+    session.add(user)
+    session.commit()
+    session.refresh(user)
+    return user
+
+
+def _create_address(
+    session,
+    user_id,
+    full_name="John Doe",
+    phone="+923001234567",
+    address_line="123 Main Street",
+    city="Karachi",
+    postal_code="74000",
+    is_default=False,
+):
+    """Helper to create an address for order tests."""
+    address = Address(
+        user_id=user_id,
+        full_name=full_name,
+        phone=phone,
+        address_line=address_line,
+        city=city,
+        postal_code=postal_code,
+        is_default=is_default,
+    )
+    session.add(address)
+    session.commit()
+    session.refresh(address)
+    return address
+
+
+def _create_order(
+    session,
+    user_id,
+    address_id=None,
+    order_number="ORD-TEST-001",
+    delivery_full_name="John Doe",
+    delivery_phone="+923001234567",
+    delivery_address_line="123 Main Street",
+    delivery_city="Karachi",
+    delivery_postal_code="74000",
+    status=OrderStatus.pending,
+    payment_method=PaymentMethod.cod,
+    payment_status=PaymentStatus.pending,
+    subtotal=Decimal("100.00"),
+    shipping_fee=Decimal("10.00"),
+    total=Decimal("110.00"),
+):
+    """Helper to create an order."""
+    order = Order(
+        order_number=order_number,
+        user_id=user_id,
+        address_id=address_id,
+        delivery_full_name=delivery_full_name,
+        delivery_phone=delivery_phone,
+        delivery_address_line=delivery_address_line,
+        delivery_city=delivery_city,
+        delivery_postal_code=delivery_postal_code,
+        status=status,
+        payment_method=payment_method,
+        payment_status=payment_status,
+        subtotal=subtotal,
+        shipping_fee=shipping_fee,
+        total=total,
+    )
+    session.add(order)
+    session.commit()
+    session.refresh(order)
+    return order
+
+
+# ---------------------------------------------------------------------------
+# OrderStatus enum tests
+# ---------------------------------------------------------------------------
+
+
+def test_order_status_values():
+    assert OrderStatus.pending.value == "pending"
+    assert OrderStatus.confirmed.value == "confirmed"
+    assert OrderStatus.processing.value == "processing"
+    assert OrderStatus.shipped.value == "shipped"
+    assert OrderStatus.delivered.value == "delivered"
+    assert OrderStatus.cancelled.value == "cancelled"
+
+
+def test_order_status_has_exactly_six_members():
+    assert len(OrderStatus) == 6
+
+
+def test_invalid_order_status_raises_value_error():
+    with pytest.raises(ValueError):
+        OrderStatus("returned")
+
+
+# ---------------------------------------------------------------------------
+# PaymentMethod enum tests
+# ---------------------------------------------------------------------------
+
+
+def test_payment_method_values():
+    assert PaymentMethod.cod.value == "cod"
+
+
+def test_payment_method_has_exactly_one_member():
+    assert len(PaymentMethod) == 1
+
+
+def test_invalid_payment_method_raises_value_error():
+    with pytest.raises(ValueError):
+        PaymentMethod("credit_card")
+
+
+# ---------------------------------------------------------------------------
+# PaymentStatus enum tests
+# ---------------------------------------------------------------------------
+
+
+def test_payment_status_values():
+    assert PaymentStatus.pending.value == "pending"
+    assert PaymentStatus.paid.value == "paid"
+    assert PaymentStatus.failed.value == "failed"
+    assert PaymentStatus.refunded.value == "refunded"
+
+
+def test_payment_status_has_exactly_four_members():
+    assert len(PaymentStatus) == 4
+
+
+def test_invalid_payment_status_raises_value_error():
+    with pytest.raises(ValueError):
+        PaymentStatus("expired")
+
+
+# ---------------------------------------------------------------------------
+# Address model tests
+# ---------------------------------------------------------------------------
+
+
+def test_address_creation(session):
+    user = _create_user(session, email="addr-create@example.com")
+
+    address = Address(
+        user_id=user.id,
+        full_name="John Doe",
+        phone="+923001234567",
+        address_line="123 Main Street",
+        city="Karachi",
+        postal_code="74000",
+    )
+
+    session.add(address)
+    session.commit()
+    session.refresh(address)
+
+    assert isinstance(address.id, uuid.UUID)
+    assert address.user_id == user.id
+    assert address.full_name == "John Doe"
+    assert address.phone == "+923001234567"
+    assert address.address_line == "123 Main Street"
+    assert address.city == "Karachi"
+    assert address.postal_code == "74000"
+
+
+def test_address_default_is_default_is_false(session):
+    user = _create_user(session, email="addr-default@example.com")
+
+    address = Address(
+        user_id=user.id,
+        full_name="Jane Doe",
+        phone="+923009876543",
+        address_line="456 Oak Avenue",
+        city="Lahore",
+    )
+
+    session.add(address)
+    session.commit()
+    session.refresh(address)
+
+    assert address.is_default is False
+
+
+def test_address_can_be_set_as_default(session):
+    user = _create_user(session, email="addr-setdefault@example.com")
+
+    address = Address(
+        user_id=user.id,
+        full_name="Jane Doe",
+        phone="+923009876543",
+        address_line="456 Oak Avenue",
+        city="Lahore",
+        is_default=True,
+    )
+
+    session.add(address)
+    session.commit()
+    session.refresh(address)
+
+    assert address.is_default is True
+
+
+def test_address_postal_code_is_nullable(session):
+    user = _create_user(session, email="addr-nullpostal@example.com")
+
+    address = Address(
+        user_id=user.id,
+        full_name="No Postal",
+        phone="+923001111111",
+        address_line="789 Elm Street",
+        city="Islamabad",
+    )
+
+    session.add(address)
+    session.commit()
+    session.refresh(address)
+
+    assert address.postal_code is None
+
+
+def test_address_postal_code_can_be_set(session):
+    user = _create_user(session, email="addr-postal@example.com")
+
+    address = Address(
+        user_id=user.id,
+        full_name="With Postal",
+        phone="+923002222222",
+        address_line="101 Pine Road",
+        city="Rawalpindi",
+        postal_code="46000",
+    )
+
+    session.add(address)
+    session.commit()
+    session.refresh(address)
+
+    assert address.postal_code == "46000"
+
+
+def test_address_user_id_is_required(session):
+    address = Address(
+        user_id=None,
+        full_name="No User",
+        phone="+923003333333",
+        address_line="999 Nowhere Street",
+        city="Peshawar",
+    )
+
+    session.add(address)
+
+    with pytest.raises(IntegrityError):
+        session.commit()
+
+    session.rollback()
+
+
+def test_address_required_fields_cannot_be_null(session):
+    user = _create_user(session, email="addr-req@example.com")
+
+    # Missing full_name
+    address = Address(
+        user_id=user.id,
+        full_name=None,
+        phone="+923004444444",
+        address_line="123 Street",
+        city="City",
+    )
+
+    session.add(address)
+
+    with pytest.raises(IntegrityError):
+        session.commit()
+
+    session.rollback()
+
+
+def test_address_timestamps_are_timezone_aware(session):
+    user = _create_user(session, email="addr-time@example.com")
+
+    address = Address(
+        user_id=user.id,
+        full_name="Time Address",
+        phone="+923005555555",
+        address_line="123 Time Street",
+        city="City",
+    )
+
+    session.add(address)
+    session.commit()
+    session.refresh(address)
+
+    assert isinstance(address.created_at, datetime)
+    assert isinstance(address.updated_at, datetime)
+
+    assert address.created_at.tzinfo is not None
+    assert address.updated_at.tzinfo is not None
+
+    assert address.created_at.utcoffset() is not None
+    assert address.updated_at.utcoffset() is not None
+
+
+def test_address_updated_at_changes_on_update(session):
+    user = _create_user(session, email="addr-upd@example.com")
+
+    address = Address(
+        user_id=user.id,
+        full_name="Before Update",
+        phone="+923006666666",
+        address_line="123 Update Street",
+        city="City",
+    )
+
+    session.add(address)
+    session.commit()
+    session.refresh(address)
+
+    original_updated_at = address.updated_at
+
+    time.sleep(0.01)
+
+    address.full_name = "After Update"
+    session.add(address)
+    session.commit()
+    session.refresh(address)
+
+    assert address.updated_at > original_updated_at
+
+
+def test_address_table_name():
+    assert Address.__tablename__ == "addresses"
+
+
+def test_address_required_columns_are_not_nullable(engine):
+    columns = inspect(engine).get_columns("addresses")
+
+    required_columns = {
+        "user_id",
+        "full_name",
+        "phone",
+        "address_line",
+        "city",
+        "is_default",
+        "created_at",
+        "updated_at",
+    }
+
+    column_map = {column["name"]: column for column in columns}
+
+    for column_name in required_columns:
+        assert column_map[column_name]["nullable"] is False
+
+
+def test_address_postal_code_is_nullable_column(engine):
+    columns = inspect(engine).get_columns("addresses")
+    column_map = {column["name"]: column for column in columns}
+
+    assert column_map["postal_code"]["nullable"] is True
+
+
+def test_address_user_id_index_exists(engine):
+    indexes = inspect(engine).get_indexes("addresses")
+    index_names = {index["name"] for index in indexes}
+
+    assert "ix_addresses_user_id" in index_names
+
+
+def test_address_user_on_delete_restrict(session):
+    user = _create_user(session, email="addr-restrict@example.com")
+
+    address = Address(
+        user_id=user.id,
+        full_name="Restricted Address",
+        phone="+923007777777",
+        address_line="123 Restrict Street",
+        city="City",
+    )
+
+    session.add(address)
+    session.commit()
+    session.refresh(address)
+
+    session.delete(user)
+
+    with pytest.raises(IntegrityError):
+        session.commit()
+
+    session.rollback()
+
+    refreshed_user = session.get(User, user.id)
+    refreshed_address = session.get(Address, address.id)
+
+    assert refreshed_user is not None
+    assert refreshed_address is not None
+
+
+def test_address_user_cannot_have_two_default_addresses(session):
+    user = _create_user(session, email="addr-twodefault@example.com")
+
+    first_default = Address(
+        user_id=user.id,
+        full_name="Default One",
+        phone="+923001111111",
+        address_line="111 First Street",
+        city="Karachi",
+        is_default=True,
+    )
+
+    second_default = Address(
+        user_id=user.id,
+        full_name="Default Two",
+        phone="+923002222222",
+        address_line="222 Second Street",
+        city="Karachi",
+        is_default=True,
+    )
+
+    session.add(first_default)
+    session.commit()
+
+    session.add(second_default)
+
+    with pytest.raises(IntegrityError):
+        session.commit()
+
+    session.rollback()
+
+
+def test_address_different_users_can_each_have_one_default(session):
+    user_a = _create_user(session, email="addr-usera@example.com", first_name="UserA", last_name="One")
+    user_b = _create_user(session, email="addr-userb@example.com", first_name="UserB", last_name="Two")
+
+    default_a = Address(
+        user_id=user_a.id,
+        full_name="User A Default",
+        phone="+923001111111",
+        address_line="111 A Street",
+        city="Karachi",
+        is_default=True,
+    )
+
+    default_b = Address(
+        user_id=user_b.id,
+        full_name="User B Default",
+        phone="+923002222222",
+        address_line="222 B Street",
+        city="Lahore",
+        is_default=True,
+    )
+
+    session.add(default_a)
+    session.add(default_b)
+    session.commit()
+    session.refresh(default_a)
+    session.refresh(default_b)
+
+    assert default_a.is_default is True
+    assert default_b.is_default is True
+
+
+def test_address_user_can_have_multiple_non_default_addresses(session):
+    user = _create_user(session, email="addr-multinondef@example.com")
+
+    addr1 = Address(
+        user_id=user.id,
+        full_name="Non Default One",
+        phone="+923001111111",
+        address_line="111 First Street",
+        city="Karachi",
+        is_default=False,
+    )
+
+    addr2 = Address(
+        user_id=user.id,
+        full_name="Non Default Two",
+        phone="+923002222222",
+        address_line="222 Second Street",
+        city="Karachi",
+        is_default=False,
+    )
+
+    addr3 = Address(
+        user_id=user.id,
+        full_name="Non Default Three",
+        phone="+923003333333",
+        address_line="333 Third Street",
+        city="Karachi",
+        is_default=False,
+    )
+
+    session.add_all([addr1, addr2, addr3])
+    session.commit()
+    session.refresh(addr1)
+    session.refresh(addr2)
+    session.refresh(addr3)
+
+    assert addr1.is_default is False
+    assert addr2.is_default is False
+    assert addr3.is_default is False
+
+
+def test_address_one_default_per_user_partial_index_exists(engine):
+    indexes = inspect(engine).get_indexes("addresses")
+    index_names = {index["name"] for index in indexes}
+
+    assert "uq_addresses_one_default_per_user" in index_names
+
+
+# ---------------------------------------------------------------------------
+# Order model tests
+# ---------------------------------------------------------------------------
+
+
+def test_order_creation(session):
+    user = _create_user(session, email="order-create@example.com")
+    address = _create_address(session, user.id)
+
+    order = Order(
+        order_number="ORD-001",
+        user_id=user.id,
+        address_id=address.id,
+        delivery_full_name="John Doe",
+        delivery_phone="+923001234567",
+        delivery_address_line="123 Main Street",
+        delivery_city="Karachi",
+        delivery_postal_code="74000",
+        subtotal=Decimal("100.00"),
+        shipping_fee=Decimal("10.00"),
+        total=Decimal("110.00"),
+    )
+
+    session.add(order)
+    session.commit()
+    session.refresh(order)
+
+    assert isinstance(order.id, uuid.UUID)
+    assert order.order_number == "ORD-001"
+    assert order.user_id == user.id
+    assert order.address_id == address.id
+    assert order.subtotal == Decimal("100.00")
+    assert order.shipping_fee == Decimal("10.00")
+    assert order.total == Decimal("110.00")
+
+
+def test_order_defaults(session):
+    user = _create_user(session, email="order-defaults@example.com")
+
+    order = Order(
+        order_number="ORD-DEF-001",
+        user_id=user.id,
+        delivery_full_name="John Doe",
+        delivery_phone="+923001234567",
+        delivery_address_line="123 Main Street",
+        delivery_city="Karachi",
+        subtotal=Decimal("50.00"),
+        shipping_fee=Decimal("5.00"),
+        total=Decimal("55.00"),
+    )
+
+    session.add(order)
+    session.commit()
+    session.refresh(order)
+
+    assert order.status == OrderStatus.pending
+    assert order.payment_method == PaymentMethod.cod
+    assert order.payment_status == PaymentStatus.pending
+    assert order.address_id is None
+    assert order.delivery_postal_code is None
+
+
+def test_order_status_can_be_set(session):
+    user = _create_user(session, email="order-status@example.com")
+
+    order = _create_order(
+        session,
+        user_id=user.id,
+        order_number="ORD-STATUS-001",
+        status=OrderStatus.confirmed,
+    )
+
+    assert order.status == OrderStatus.confirmed
+
+
+def test_order_payment_status_can_be_set(session):
+    user = _create_user(session, email="order-paystatus@example.com")
+
+    order = _create_order(
+        session,
+        user_id=user.id,
+        order_number="ORD-PAY-001",
+        payment_status=PaymentStatus.paid,
+    )
+
+    assert order.payment_status == PaymentStatus.paid
+
+
+def test_order_number_must_be_unique(session):
+    user = _create_user(session, email="order-unique@example.com")
+
+    first_order = Order(
+        order_number="ORD-UNIQUE",
+        user_id=user.id,
+        delivery_full_name="John Doe",
+        delivery_phone="+923001234567",
+        delivery_address_line="123 Main Street",
+        delivery_city="Karachi",
+        subtotal=Decimal("100.00"),
+        shipping_fee=Decimal("10.00"),
+        total=Decimal("110.00"),
+    )
+
+    second_order = Order(
+        order_number="ORD-UNIQUE",
+        user_id=user.id,
+        delivery_full_name="Jane Doe",
+        delivery_phone="+923009876543",
+        delivery_address_line="456 Oak Avenue",
+        delivery_city="Lahore",
+        subtotal=Decimal("200.00"),
+        shipping_fee=Decimal("20.00"),
+        total=Decimal("220.00"),
+    )
+
+    session.add(first_order)
+    session.commit()
+
+    session.add(second_order)
+
+    with pytest.raises(IntegrityError):
+        session.commit()
+
+    session.rollback()
+
+
+def test_order_decimal_precision(session):
+    user = _create_user(session, email="order-precision@example.com")
+
+    order = Order(
+        order_number="ORD-PREC-001",
+        user_id=user.id,
+        delivery_full_name="John Doe",
+        delivery_phone="+923001234567",
+        delivery_address_line="123 Main Street",
+        delivery_city="Karachi",
+        subtotal=Decimal("99999999.99"),
+        shipping_fee=Decimal("0.00"),
+        total=Decimal("99999999.99"),
+    )
+
+    session.add(order)
+    session.commit()
+    session.refresh(order)
+
+    assert order.subtotal == Decimal("99999999.99")
+    assert order.total == Decimal("99999999.99")
+
+
+def test_order_money_fields_are_decimal(session):
+    user = _create_user(session, email="order-decimal@example.com")
+
+    order = _create_order(
+        session,
+        user_id=user.id,
+        order_number="ORD-DEC-001",
+        subtotal=Decimal("123.45"),
+        shipping_fee=Decimal("6.78"),
+        total=Decimal("130.23"),
+    )
+
+    assert isinstance(order.subtotal, Decimal)
+    assert isinstance(order.shipping_fee, Decimal)
+    assert isinstance(order.total, Decimal)
+
+
+def test_order_user_foreign_key(session):
+    user = _create_user(session, email="order-fk@example.com")
+
+    order = _create_order(
+        session,
+        user_id=user.id,
+        order_number="ORD-FK-001",
+    )
+
+    assert order.user_id == user.id
+
+
+def test_order_user_id_is_required(session):
+    order = Order(
+        order_number="ORD-NOUSER-001",
+        user_id=None,
+        delivery_full_name="John Doe",
+        delivery_phone="+923001234567",
+        delivery_address_line="123 Main Street",
+        delivery_city="Karachi",
+        subtotal=Decimal("100.00"),
+        shipping_fee=Decimal("10.00"),
+        total=Decimal("110.00"),
+    )
+
+    session.add(order)
+
+    with pytest.raises(IntegrityError):
+        session.commit()
+
+    session.rollback()
+
+
+def test_order_user_on_delete_restrict(session):
+    user = _create_user(session, email="order-restrict@example.com")
+
+    order = _create_order(
+        session,
+        user_id=user.id,
+        order_number="ORD-RESTRICT-001",
+    )
+
+    session.delete(user)
+
+    with pytest.raises(IntegrityError):
+        session.commit()
+
+    session.rollback()
+
+    refreshed_user = session.get(User, user.id)
+    refreshed_order = session.get(Order, order.id)
+
+    assert refreshed_user is not None
+    assert refreshed_order is not None
+
+
+def test_order_address_on_delete_set_null(session):
+    user = _create_user(session, email="order-setnull@example.com")
+    address = _create_address(session, user.id)
+
+    order = _create_order(
+        session,
+        user_id=user.id,
+        address_id=address.id,
+        order_number="ORD-SETNULL-001",
+        delivery_full_name="John Doe",
+        delivery_phone="+923001234567",
+        delivery_address_line="123 Main Street",
+        delivery_city="Karachi",
+        delivery_postal_code="74000",
+    )
+
+    assert order.address_id == address.id
+
+    session.delete(address)
+    session.commit()
+    session.refresh(order)
+
+    assert order.address_id is None
+
+    # Delivery snapshot must remain unchanged
+    assert order.delivery_full_name == "John Doe"
+    assert order.delivery_phone == "+923001234567"
+    assert order.delivery_address_line == "123 Main Street"
+    assert order.delivery_city == "Karachi"
+    assert order.delivery_postal_code == "74000"
+
+
+def test_order_address_id_is_nullable(session):
+    user = _create_user(session, email="order-nulladdr@example.com")
+
+    order = Order(
+        order_number="ORD-NULLADDR-001",
+        user_id=user.id,
+        address_id=None,
+        delivery_full_name="John Doe",
+        delivery_phone="+923001234567",
+        delivery_address_line="123 Main Street",
+        delivery_city="Karachi",
+        subtotal=Decimal("100.00"),
+        shipping_fee=Decimal("10.00"),
+        total=Decimal("110.00"),
+    )
+
+    session.add(order)
+    session.commit()
+    session.refresh(order)
+
+    assert order.address_id is None
+
+
+def test_order_delivery_snapshot_fields(session):
+    user = _create_user(session, email="order-snapshot@example.com")
+    address = _create_address(
+        session,
+        user.id,
+        full_name="Snapshot Name",
+        phone="+923008888888",
+        address_line="999 Snapshot Road",
+        city="Faisalabad",
+        postal_code="38000",
+    )
+
+    order = _create_order(
+        session,
+        user_id=user.id,
+        address_id=address.id,
+        order_number="ORD-SNAP-001",
+        delivery_full_name="Snapshot Name",
+        delivery_phone="+923008888888",
+        delivery_address_line="999 Snapshot Road",
+        delivery_city="Faisalabad",
+        delivery_postal_code="38000",
+    )
+
+    assert order.delivery_full_name == "Snapshot Name"
+    assert order.delivery_phone == "+923008888888"
+    assert order.delivery_address_line == "999 Snapshot Road"
+    assert order.delivery_city == "Faisalabad"
+    assert order.delivery_postal_code == "38000"
+
+
+def test_order_delivery_postal_code_is_nullable(session):
+    user = _create_user(session, email="order-nullpost@example.com")
+
+    order = Order(
+        order_number="ORD-NULLPOST-001",
+        user_id=user.id,
+        delivery_full_name="John Doe",
+        delivery_phone="+923001234567",
+        delivery_address_line="123 Main Street",
+        delivery_city="Karachi",
+        delivery_postal_code=None,
+        subtotal=Decimal("100.00"),
+        shipping_fee=Decimal("10.00"),
+        total=Decimal("110.00"),
+    )
+
+    session.add(order)
+    session.commit()
+    session.refresh(order)
+
+    assert order.delivery_postal_code is None
+
+
+def test_order_subtotal_cannot_be_negative(session):
+    user = _create_user(session, email="order-negsub@example.com")
+
+    order = Order(
+        order_number="ORD-NEGSUB-001",
+        user_id=user.id,
+        delivery_full_name="John Doe",
+        delivery_phone="+923001234567",
+        delivery_address_line="123 Main Street",
+        delivery_city="Karachi",
+        subtotal=Decimal("-10.00"),
+        shipping_fee=Decimal("10.00"),
+        total=Decimal("0.00"),
+    )
+
+    session.add(order)
+
+    with pytest.raises(IntegrityError):
+        session.commit()
+
+    session.rollback()
+
+
+def test_order_shipping_fee_cannot_be_negative(session):
+    user = _create_user(session, email="order-negship@example.com")
+
+    order = Order(
+        order_number="ORD-NEGSHIP-001",
+        user_id=user.id,
+        delivery_full_name="John Doe",
+        delivery_phone="+923001234567",
+        delivery_address_line="123 Main Street",
+        delivery_city="Karachi",
+        subtotal=Decimal("100.00"),
+        shipping_fee=Decimal("-5.00"),
+        total=Decimal("95.00"),
+    )
+
+    session.add(order)
+
+    with pytest.raises(IntegrityError):
+        session.commit()
+
+    session.rollback()
+
+
+def test_order_total_cannot_be_negative(session):
+    user = _create_user(session, email="order-negtotal@example.com")
+
+    order = Order(
+        order_number="ORD-NEGTOTAL-001",
+        user_id=user.id,
+        delivery_full_name="John Doe",
+        delivery_phone="+923001234567",
+        delivery_address_line="123 Main Street",
+        delivery_city="Karachi",
+        subtotal=Decimal("0.00"),
+        shipping_fee=Decimal("0.00"),
+        total=Decimal("-1.00"),
+    )
+
+    session.add(order)
+
+    with pytest.raises(IntegrityError):
+        session.commit()
+
+    session.rollback()
+
+
+def test_order_total_must_equal_subtotal_plus_shipping(session):
+    user = _create_user(session, email="order-badtotal@example.com")
+
+    order = Order(
+        order_number="ORD-BADTOTAL-001",
+        user_id=user.id,
+        delivery_full_name="John Doe",
+        delivery_phone="+923001234567",
+        delivery_address_line="123 Main Street",
+        delivery_city="Karachi",
+        subtotal=Decimal("100.00"),
+        shipping_fee=Decimal("10.00"),
+        total=Decimal("999.99"),
+    )
+
+    session.add(order)
+
+    with pytest.raises(IntegrityError):
+        session.commit()
+
+    session.rollback()
+
+
+def test_order_zero_subtotal_and_shipping_is_valid(session):
+    user = _create_user(session, email="order-zero@example.com")
+
+    order = Order(
+        order_number="ORD-ZERO-001",
+        user_id=user.id,
+        delivery_full_name="John Doe",
+        delivery_phone="+923001234567",
+        delivery_address_line="123 Main Street",
+        delivery_city="Karachi",
+        subtotal=Decimal("0.00"),
+        shipping_fee=Decimal("0.00"),
+        total=Decimal("0.00"),
+    )
+
+    session.add(order)
+    session.commit()
+    session.refresh(order)
+
+    assert order.subtotal == Decimal("0.00")
+    assert order.shipping_fee == Decimal("0.00")
+    assert order.total == Decimal("0.00")
+
+
+def test_order_timestamps_are_timezone_aware(session):
+    user = _create_user(session, email="order-time@example.com")
+
+    order = _create_order(
+        session,
+        user_id=user.id,
+        order_number="ORD-TIME-001",
+    )
+
+    assert isinstance(order.created_at, datetime)
+    assert isinstance(order.updated_at, datetime)
+
+    assert order.created_at.tzinfo is not None
+    assert order.updated_at.tzinfo is not None
+
+    assert order.created_at.utcoffset() is not None
+    assert order.updated_at.utcoffset() is not None
+
+
+def test_order_updated_at_changes_on_update(session):
+    user = _create_user(session, email="order-upd@example.com")
+
+    order = _create_order(
+        session,
+        user_id=user.id,
+        order_number="ORD-UPD-001",
+    )
+
+    original_updated_at = order.updated_at
+
+    time.sleep(0.01)
+
+    order.status = OrderStatus.confirmed
+    session.add(order)
+    session.commit()
+    session.refresh(order)
+
+    assert order.updated_at > original_updated_at
+
+
+def test_order_table_name():
+    assert Order.__tablename__ == "orders"
+
+
+def test_order_required_columns_are_not_nullable(engine):
+    columns = inspect(engine).get_columns("orders")
+
+    required_columns = {
+        "order_number",
+        "user_id",
+        "delivery_full_name",
+        "delivery_phone",
+        "delivery_address_line",
+        "delivery_city",
+        "status",
+        "payment_method",
+        "payment_status",
+        "subtotal",
+        "shipping_fee",
+        "total",
+        "created_at",
+        "updated_at",
+    }
+
+    column_map = {column["name"]: column for column in columns}
+
+    for column_name in required_columns:
+        assert column_map[column_name]["nullable"] is False
+
+
+def test_order_address_id_is_nullable_column(engine):
+    columns = inspect(engine).get_columns("orders")
+    column_map = {column["name"]: column for column in columns}
+
+    assert column_map["address_id"]["nullable"] is True
+
+
+def test_order_delivery_postal_code_is_nullable_column(engine):
+    columns = inspect(engine).get_columns("orders")
+    column_map = {column["name"]: column for column in columns}
+
+    assert column_map["delivery_postal_code"]["nullable"] is True
+
+
+def test_order_check_constraints_exist(engine):
+    constraints = inspect(engine).get_check_constraints("orders")
+
+    constraint_names = {
+        constraint["name"] for constraint in constraints
+    }
+
+    assert "ck_orders_subtotal_not_negative" in constraint_names
+    assert "ck_orders_shipping_fee_not_negative" in constraint_names
+    assert "ck_orders_total_not_negative" in constraint_names
+    assert "ck_orders_total_equals_subtotal_plus_shipping" in constraint_names
+
+
+def test_order_indexes_exist(engine):
+    indexes = inspect(engine).get_indexes("orders")
+    index_names = {index["name"] for index in indexes}
+
+    assert "ix_orders_user_id" in index_names
+    assert "ix_orders_address_id" in index_names
+    assert "ix_orders_status" in index_names
+    assert "ix_orders_created_at" in index_names
+
+
+def test_order_number_has_unique_constraint(engine):
+    constraints = inspect(engine).get_unique_constraints("orders")
+
+    unique_columns = {
+        tuple(constraint["column_names"])
+        for constraint in constraints
+    }
+
+    assert ("order_number",) in unique_columns
+
+
+def test_order_status_uses_postgresql_enum(engine):
+    status_type = Order.__table__.c.status.type
+
+    assert isinstance(status_type, Enum)
+    assert status_type.native_enum is True
+
+    result = engine.connect().execute(
+        text(
+            """
+            SELECT e.enumlabel
+            FROM pg_attribute a
+            JOIN pg_class c ON c.oid = a.attrelid
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            JOIN pg_type t ON t.oid = a.atttypid
+            JOIN pg_enum e ON e.enumtypid = t.oid
+            WHERE n.nspname = current_schema()
+              AND c.relname = 'orders'
+              AND a.attname = 'status'
+            ORDER BY e.enumsortorder
+            """
+        )
+    ).scalars().all()
+
+    assert result == ["pending", "confirmed", "processing", "shipped", "delivered", "cancelled"]
+
+
+def test_order_payment_method_uses_postgresql_enum(engine):
+    pm_type = Order.__table__.c.payment_method.type
+
+    assert isinstance(pm_type, Enum)
+    assert pm_type.native_enum is True
+
+    result = engine.connect().execute(
+        text(
+            """
+            SELECT e.enumlabel
+            FROM pg_attribute a
+            JOIN pg_class c ON c.oid = a.attrelid
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            JOIN pg_type t ON t.oid = a.atttypid
+            JOIN pg_enum e ON e.enumtypid = t.oid
+            WHERE n.nspname = current_schema()
+              AND c.relname = 'orders'
+              AND a.attname = 'payment_method'
+            ORDER BY e.enumsortorder
+            """
+        )
+    ).scalars().all()
+
+    assert result == ["cod"]
+
+
+def test_order_payment_status_uses_postgresql_enum(engine):
+    ps_type = Order.__table__.c.payment_status.type
+
+    assert isinstance(ps_type, Enum)
+    assert ps_type.native_enum is True
+
+    result = engine.connect().execute(
+        text(
+            """
+            SELECT e.enumlabel
+            FROM pg_attribute a
+            JOIN pg_class c ON c.oid = a.attrelid
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            JOIN pg_type t ON t.oid = a.atttypid
+            JOIN pg_enum e ON e.enumtypid = t.oid
+            WHERE n.nspname = current_schema()
+              AND c.relname = 'orders'
+              AND a.attname = 'payment_status'
+            ORDER BY e.enumsortorder
+            """
+        )
+    ).scalars().all()
+
+    assert result == ["pending", "paid", "failed", "refunded"]
