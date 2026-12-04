@@ -15,6 +15,8 @@ from deskspace_backend.models.order import (
     PaymentMethod,
     PaymentStatus,
 )
+from deskspace_backend.models.order_item import OrderItem
+from deskspace_backend.models.auth_session import AuthSession
 
 __all__ = [
     "UserRole",
@@ -26,4 +28,6 @@ __all__ = [
     "OrderStatus",
     "PaymentMethod",
     "PaymentStatus",
+    "OrderItem",
+    "AuthSession",
 ]

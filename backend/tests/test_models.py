@@ -2,19 +2,21 @@
 
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
 from sqlalchemy import Enum, create_engine, inspect, text
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import Session, SQLModel
+from sqlmodel import Session, SQLModel, select
 
 from deskspace_backend.core.config import settings
 from deskspace_backend.models import (
     Address,
+    AuthSession,
     Category,
     Order,
+    OrderItem,
     OrderStatus,
     PaymentMethod,
     PaymentStatus,
@@ -41,9 +43,7 @@ def engine():
 
     try:
         with admin_engine.begin() as connection:
-            connection.execute(
-                text(f'CREATE SCHEMA "{schema_name}"')
-            )
+            connection.execute(text(f'CREATE SCHEMA "{schema_name}"'))
         schema_created = True
 
         test_engine = create_engine(
@@ -298,25 +298,27 @@ def test_user_required_columns_are_not_nullable(engine):
 def test_user_email_check_constraint_exists(engine):
     constraints = inspect(engine).get_check_constraints("users")
 
-    constraint_names = {
-        constraint["name"] for constraint in constraints
-    }
+    constraint_names = {constraint["name"] for constraint in constraints}
 
     assert "ck_users_email_lowercase" in constraint_names
 
 
 def test_user_functional_unique_email_index_exists(engine):
-    result = engine.connect().execute(
-        text(
-            """
+    result = (
+        engine.connect()
+        .execute(
+            text(
+                """
             SELECT indexdef
             FROM pg_indexes
             WHERE schemaname = current_schema()
               AND tablename = 'users'
               AND indexname = 'uq_users_email_lower'
             """
+            )
         )
-    ).scalar_one_or_none()
+        .scalar_one_or_none()
+    )
 
     assert result is not None
     assert "UNIQUE INDEX" in result.upper()
@@ -330,9 +332,11 @@ def test_user_role_uses_postgresql_enum(engine):
     assert isinstance(role_type, Enum)
     assert role_type.native_enum is True
 
-    result = engine.connect().execute(
-        text(
-            """
+    result = (
+        engine.connect()
+        .execute(
+            text(
+                """
             SELECT e.enumlabel
             FROM pg_attribute a
             JOIN pg_class c ON c.oid = a.attrelid
@@ -344,8 +348,11 @@ def test_user_role_uses_postgresql_enum(engine):
               AND a.attname = 'role'
             ORDER BY e.enumsortorder
             """
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
 
     assert result == ["customer", "admin"]
 
@@ -523,8 +530,7 @@ def test_category_name_and_slug_have_unique_constraints(engine):
     constraints = inspect(engine).get_unique_constraints("categories")
 
     unique_columns = {
-        tuple(constraint["column_names"])
-        for constraint in constraints
+        tuple(constraint["column_names"]) for constraint in constraints
     }
 
     assert ("name",) in unique_columns
@@ -543,8 +549,12 @@ def test_category_has_no_parent_or_hierarchy_column(engine):
 # ---------------------------------------------------------------------------
 
 
-def _create_category(session, name="Test Category", slug="test-category"):
+def _create_category(session, name=None, slug=None):
     """Helper to create a category for product tests."""
+    if name is None:
+        name = f"Test Category {uuid.uuid4().hex}"
+    if slug is None:
+        slug = f"test-category-{uuid.uuid4().hex}"
     category = Category(name=name, slug=slug)
     session.add(category)
     session.commit()
@@ -576,7 +586,9 @@ def test_product_creation(session):
 
 
 def test_product_defaults(session):
-    category = _create_category(session, name="Defaults Cat", slug="defaults-cat")
+    category = _create_category(
+        session, name="Defaults Cat", slug="defaults-cat"
+    )
 
     product = Product(
         name="Default Product",
@@ -616,7 +628,9 @@ def test_product_price_is_decimal(session):
 
 
 def test_product_price_precision(session):
-    category = _create_category(session, name="Precision Cat", slug="precision-cat")
+    category = _create_category(
+        session, name="Precision Cat", slug="precision-cat"
+    )
 
     product = Product(
         name="Precision Price Product",
@@ -748,7 +762,9 @@ def test_product_price_must_be_positive(session):
 
 
 def test_product_price_cannot_be_negative(session):
-    category = _create_category(session, name="Neg Price Cat", slug="neg-price-cat")
+    category = _create_category(
+        session, name="Neg Price Cat", slug="neg-price-cat"
+    )
 
     product = Product(
         name="Negative Price Product",
@@ -787,7 +803,9 @@ def test_product_stock_quantity_cannot_be_negative(session):
 
 
 def test_product_stock_quantity_can_be_zero(session):
-    category = _create_category(session, name="Zero Stock Cat", slug="zero-stock-cat")
+    category = _create_category(
+        session, name="Zero Stock Cat", slug="zero-stock-cat"
+    )
 
     product = Product(
         name="Zero Stock Product",
@@ -898,7 +916,9 @@ def test_product_default_is_active_is_true(session):
 
 
 def test_product_can_be_deactivated(session):
-    category = _create_category(session, name="Inactive Cat", slug="inactive-cat")
+    category = _create_category(
+        session, name="Inactive Cat", slug="inactive-cat"
+    )
 
     product = Product(
         name="Inactive Product",
@@ -996,9 +1016,7 @@ def test_product_required_columns_are_not_nullable(engine):
 def test_product_check_constraints_exist(engine):
     constraints = inspect(engine).get_check_constraints("products")
 
-    constraint_names = {
-        constraint["name"] for constraint in constraints
-    }
+    constraint_names = {constraint["name"] for constraint in constraints}
 
     assert "ck_products_price_positive" in constraint_names
     assert "ck_products_stock_quantity_not_negative" in constraint_names
@@ -1016,8 +1034,7 @@ def test_product_sku_and_slug_have_unique_constraints(engine):
     constraints = inspect(engine).get_unique_constraints("products")
 
     unique_columns = {
-        tuple(constraint["column_names"])
-        for constraint in constraints
+        tuple(constraint["column_names"]) for constraint in constraints
     }
 
     assert ("sku",) in unique_columns
@@ -1025,7 +1042,9 @@ def test_product_sku_and_slug_have_unique_constraints(engine):
 
 
 def test_product_category_on_delete_restrict(session):
-    category = _create_category(session, name="Restrict Cat", slug="restrict-cat")
+    category = _create_category(
+        session, name="Restrict Cat", slug="restrict-cat"
+    )
 
     product = Product(
         name="Restricted Product",
@@ -1058,8 +1077,12 @@ def test_product_category_on_delete_restrict(session):
 # ---------------------------------------------------------------------------
 
 
-def _create_user(session, email="helper@example.com", first_name="Helper", last_name="User"):
+def _create_user(
+    session, email=None, first_name="Helper", last_name="User"
+):
     """Helper to create a user for address/order tests."""
+    if email is None:
+        email = f"helper-{uuid.uuid4()}@example.com"
     user = User(
         email=email,
         password_hash="hashed_password",
@@ -1098,11 +1121,39 @@ def _create_address(
     return address
 
 
+def _create_product(
+    session,
+    category_id,
+    name=None,
+    slug=None,
+    sku=None,
+    price=Decimal("29.99"),
+):
+    """Helper to create a product for order item tests."""
+    if name is None:
+        name = f"Test Product {uuid.uuid4().hex}"
+    if slug is None:
+        slug = f"test-product-{uuid.uuid4().hex}"
+    if sku is None:
+        sku = f"TEST-SKU-{uuid.uuid4().hex}"
+    product = Product(
+        name=name,
+        slug=slug,
+        sku=sku,
+        price=price,
+        category_id=category_id,
+    )
+    session.add(product)
+    session.commit()
+    session.refresh(product)
+    return product
+
+
 def _create_order(
     session,
     user_id,
     address_id=None,
-    order_number="ORD-TEST-001",
+    order_number=None,
     delivery_full_name="John Doe",
     delivery_phone="+923001234567",
     delivery_address_line="123 Main Street",
@@ -1116,6 +1167,8 @@ def _create_order(
     total=Decimal("110.00"),
 ):
     """Helper to create an order."""
+    if order_number is None:
+        order_number = f"ORD-TEST-{uuid.uuid4().hex[:16]}"
     order = Order(
         order_number=order_number,
         user_id=user_id,
@@ -1493,8 +1546,18 @@ def test_address_user_cannot_have_two_default_addresses(session):
 
 
 def test_address_different_users_can_each_have_one_default(session):
-    user_a = _create_user(session, email="addr-usera@example.com", first_name="UserA", last_name="One")
-    user_b = _create_user(session, email="addr-userb@example.com", first_name="UserB", last_name="Two")
+    user_a = _create_user(
+        session,
+        email="addr-usera@example.com",
+        first_name="UserA",
+        last_name="One",
+    )
+    user_b = _create_user(
+        session,
+        email="addr-userb@example.com",
+        first_name="UserB",
+        last_name="Two",
+    )
 
     default_a = Address(
         user_id=user_a.id,
@@ -2106,9 +2169,7 @@ def test_order_delivery_postal_code_is_nullable_column(engine):
 def test_order_check_constraints_exist(engine):
     constraints = inspect(engine).get_check_constraints("orders")
 
-    constraint_names = {
-        constraint["name"] for constraint in constraints
-    }
+    constraint_names = {constraint["name"] for constraint in constraints}
 
     assert "ck_orders_subtotal_not_negative" in constraint_names
     assert "ck_orders_shipping_fee_not_negative" in constraint_names
@@ -2130,8 +2191,7 @@ def test_order_number_has_unique_constraint(engine):
     constraints = inspect(engine).get_unique_constraints("orders")
 
     unique_columns = {
-        tuple(constraint["column_names"])
-        for constraint in constraints
+        tuple(constraint["column_names"]) for constraint in constraints
     }
 
     assert ("order_number",) in unique_columns
@@ -2143,9 +2203,11 @@ def test_order_status_uses_postgresql_enum(engine):
     assert isinstance(status_type, Enum)
     assert status_type.native_enum is True
 
-    result = engine.connect().execute(
-        text(
-            """
+    result = (
+        engine.connect()
+        .execute(
+            text(
+                """
             SELECT e.enumlabel
             FROM pg_attribute a
             JOIN pg_class c ON c.oid = a.attrelid
@@ -2157,10 +2219,20 @@ def test_order_status_uses_postgresql_enum(engine):
               AND a.attname = 'status'
             ORDER BY e.enumsortorder
             """
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
 
-    assert result == ["pending", "confirmed", "processing", "shipped", "delivered", "cancelled"]
+    assert result == [
+        "pending",
+        "confirmed",
+        "processing",
+        "shipped",
+        "delivered",
+        "cancelled",
+    ]
 
 
 def test_order_payment_method_uses_postgresql_enum(engine):
@@ -2169,9 +2241,11 @@ def test_order_payment_method_uses_postgresql_enum(engine):
     assert isinstance(pm_type, Enum)
     assert pm_type.native_enum is True
 
-    result = engine.connect().execute(
-        text(
-            """
+    result = (
+        engine.connect()
+        .execute(
+            text(
+                """
             SELECT e.enumlabel
             FROM pg_attribute a
             JOIN pg_class c ON c.oid = a.attrelid
@@ -2183,8 +2257,11 @@ def test_order_payment_method_uses_postgresql_enum(engine):
               AND a.attname = 'payment_method'
             ORDER BY e.enumsortorder
             """
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
 
     assert result == ["cod"]
 
@@ -2195,9 +2272,11 @@ def test_order_payment_status_uses_postgresql_enum(engine):
     assert isinstance(ps_type, Enum)
     assert ps_type.native_enum is True
 
-    result = engine.connect().execute(
-        text(
-            """
+    result = (
+        engine.connect()
+        .execute(
+            text(
+                """
             SELECT e.enumlabel
             FROM pg_attribute a
             JOIN pg_class c ON c.oid = a.attrelid
@@ -2209,7 +2288,494 @@ def test_order_payment_status_uses_postgresql_enum(engine):
               AND a.attname = 'payment_status'
             ORDER BY e.enumsortorder
             """
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
 
     assert result == ["pending", "paid", "failed", "refunded"]
+
+
+# ---------------------------------------------------------------------------
+# OrderItem model tests
+# ---------------------------------------------------------------------------
+
+
+def _create_order_item(
+    session,
+    order_id,
+    product_id=None,
+    product_name="Test Product",
+    product_sku="SKU-001",
+    unit_price=Decimal("29.99"),
+    quantity=2,
+    total_price=Decimal("59.98"),
+):
+    """Helper to create an OrderItem for testing."""
+    item = OrderItem(
+        order_id=order_id,
+        product_id=product_id,
+        product_name=product_name,
+        product_sku=product_sku,
+        unit_price=unit_price,
+        quantity=quantity,
+        total_price=total_price,
+    )
+    session.add(item)
+    session.commit()
+    session.refresh(item)
+    return item
+
+
+class TestOrderItemCreation:
+    """Tests for OrderItem creation and defaults."""
+
+    def test_create_order_item(self, session):
+        """Test creating an OrderItem with all required fields."""
+        user = _create_user(session)
+        order = _create_order(session, user.id)
+        item = _create_order_item(session, order.id)
+
+        assert item.id is not None
+        assert isinstance(item.id, uuid.UUID)
+        assert item.order_id == order.id
+        assert item.product_id is None
+        assert item.product_name == "Test Product"
+        assert item.product_sku == "SKU-001"
+        assert item.unit_price == Decimal("29.99")
+        assert item.quantity == 2
+        assert item.total_price == Decimal("59.98")
+
+    def test_order_item_with_product(self, session):
+        """Test creating an OrderItem with a product reference."""
+        user = _create_user(session)
+        category = _create_category(session)
+        product = _create_product(session, category.id)
+        order = _create_order(session, user.id)
+
+        item = _create_order_item(
+            session,
+            order.id,
+            product_id=product.id,
+            product_name=product.name,
+            product_sku=product.sku,
+            unit_price=product.price,
+            quantity=1,
+            total_price=product.price,
+        )
+
+        assert item.product_id == product.id
+        assert item.product_name == product.name
+        assert item.product_sku == product.sku
+
+    def test_order_item_uuid_primary_key(self, session):
+        """Test that OrderItem uses UUID primary key."""
+        user = _create_user(session)
+        order = _create_order(session, user.id)
+        item = _create_order_item(session, order.id)
+
+        assert isinstance(item.id, uuid.UUID)
+        assert str(item.id)  # UUID is serializable
+
+    def test_order_item_decimal_precision(self, session):
+        """Test that money fields maintain Decimal precision."""
+        user = _create_user(session)
+        order = _create_order(session, user.id)
+        item = _create_order_item(
+            session,
+            order.id,
+            unit_price=Decimal("1234.56"),
+            quantity=2,
+            total_price=Decimal("2469.12"),
+        )
+
+        assert item.unit_price == Decimal("1234.56")
+        assert item.total_price == Decimal("2469.12")
+        assert isinstance(item.unit_price, Decimal)
+        assert isinstance(item.total_price, Decimal)
+
+
+class TestOrderItemConstraints:
+    """Tests for OrderItem constraints."""
+
+    def test_order_item_quantity_must_be_positive(self, session):
+        """Test that quantity must be greater than 0."""
+        user = _create_user(session)
+        order = _create_order(session, user.id)
+
+        item = OrderItem(
+            order_id=order.id,
+            product_name="Test",
+            product_sku="SKU",
+            unit_price=Decimal("10.00"),
+            quantity=0,
+            total_price=Decimal("0.00"),
+        )
+        session.add(item)
+
+        with pytest.raises(IntegrityError):
+            session.commit()
+
+    def test_order_item_negative_quantity_rejected(self, session):
+        """Test that negative quantity is rejected."""
+        user = _create_user(session)
+        order = _create_order(session, user.id)
+
+        item = OrderItem(
+            order_id=order.id,
+            product_name="Test",
+            product_sku="SKU",
+            unit_price=Decimal("10.00"),
+            quantity=-1,
+            total_price=Decimal("-10.00"),
+        )
+        session.add(item)
+
+        with pytest.raises(IntegrityError):
+            session.commit()
+
+    def test_order_item_negative_unit_price_rejected(self, session):
+        """Test that negative unit_price is rejected."""
+        user = _create_user(session)
+        order = _create_order(session, user.id)
+
+        item = OrderItem(
+            order_id=order.id,
+            product_name="Test",
+            product_sku="SKU",
+            unit_price=Decimal("-10.00"),
+            quantity=1,
+            total_price=Decimal("-10.00"),
+        )
+        session.add(item)
+
+        with pytest.raises(IntegrityError):
+            session.commit()
+
+    def test_order_item_total_price_cannot_be_negative(self, session):
+        """Test that total_price cannot be negative."""
+        user = _create_user(session)
+        order = _create_order(session, user.id)
+
+        item = OrderItem(
+            order_id=order.id,
+            product_name="Test",
+            product_sku="SKU",
+            unit_price=Decimal("10.00"),
+            quantity=1,
+            total_price=Decimal("-10.00"),
+        )
+        session.add(item)
+
+        with pytest.raises(IntegrityError):
+            session.commit()
+
+    def test_order_item_zero_price_allowed(self, session):
+        """Test that zero unit_price and zero total_price are valid."""
+        user = _create_user(session)
+        order = _create_order(session, user.id)
+
+        item = _create_order_item(
+            session,
+            order.id,
+            unit_price=Decimal("0.00"),
+            quantity=1,
+            total_price=Decimal("0.00"),
+        )
+
+        assert item.unit_price == Decimal("0.00")
+        assert item.total_price == Decimal("0.00")
+
+    def test_order_item_total_price_must_match_quantity(self, session):
+        """Test that total_price must equal unit_price * quantity."""
+        user = _create_user(session)
+        order = _create_order(session, user.id)
+
+        item = OrderItem(
+            order_id=order.id,
+            product_name="Test",
+            product_sku="SKU",
+            unit_price=Decimal("10.00"),
+            quantity=3,
+            total_price=Decimal("25.00"),  # Should be 30.00
+        )
+        session.add(item)
+
+        with pytest.raises(IntegrityError):
+            session.commit()
+
+
+class TestOrderItemForeignKeys:
+    """Tests for OrderItem foreign key relationships."""
+
+    def test_order_item_order_fk_restrict_delete(self, session, engine):
+        """Test that deleting an order with items is restricted."""
+        user = _create_user(session)
+        order = _create_order(session, user.id)
+        _create_order_item(session, order.id)
+
+        # Try to delete the order
+        session.delete(order)
+
+        with pytest.raises(IntegrityError):
+            session.commit()
+
+    def test_order_item_product_fk_set_null_on_delete(self, session, engine):
+        """Test that deleting a product sets product_id to NULL."""
+        user = _create_user(session)
+        category = _create_category(session)
+        product = _create_product(session, category.id)
+        order = _create_order(session, user.id)
+        item = _create_order_item(
+            session,
+            order.id,
+            product_id=product.id,
+            product_name=product.name,
+            product_sku=product.sku,
+            unit_price=product.price,
+            quantity=1,
+            total_price=product.price,
+        )
+        item_id = item.id
+
+        # Delete the product
+        session.delete(product)
+        session.commit()
+
+        # Verify the order item still exists with product_id = NULL
+        result = session.exec(
+            select(OrderItem).where(OrderItem.id == item_id)
+        ).first()
+        assert result is not None
+        assert result.product_id is None
+        # Historical snapshot fields are preserved
+        assert result.product_name == product.name
+        assert result.product_sku == product.sku
+        assert result.unit_price == product.price
+        assert result.quantity == 1
+        assert result.total_price == product.price
+
+    def test_order_item_nullable_product_id(self, session):
+        """Test that product_id can be NULL."""
+        user = _create_user(session)
+        order = _create_order(session, user.id)
+        item = _create_order_item(session, order.id, product_id=None)
+
+        assert item.product_id is None
+
+
+class TestOrderItemIndexes:
+    """Tests for OrderItem indexes."""
+
+    def test_order_item_indexes_exist(self, engine):
+        """Test that expected indexes exist on order_items table."""
+        inspector = inspect(engine)
+        indexes = inspector.get_indexes("order_items")
+        index_names = {idx["name"] for idx in indexes}
+
+        assert "ix_order_items_order_id" in index_names
+        assert "ix_order_items_product_id" in index_names
+
+
+class TestOrderItemCheckConstraints:
+    """Tests for OrderItem check constraints."""
+
+    def test_order_item_check_constraints_exist(self, engine):
+        """Test that expected check constraints exist on order_items table."""
+        inspector = inspect(engine)
+        constraints = inspector.get_check_constraints("order_items")
+        constraint_names = {c["name"] for c in constraints}
+
+        assert "ck_order_items_quantity_positive" in constraint_names
+        assert "ck_order_items_unit_price_not_negative" in constraint_names
+        assert "ck_order_items_total_price_not_negative" in constraint_names
+        assert "ck_order_items_total_price_matches_quantity" in constraint_names
+
+
+# ---------------------------------------------------------------------------
+# AuthSession model tests
+# ---------------------------------------------------------------------------
+
+
+def _create_auth_session(
+    session,
+    user_id,
+    refresh_token_hash=None,
+    user_agent="Mozilla/5.0",
+    ip_address="192.168.1.1",
+    expires_at=None,
+):
+    """Helper to create an AuthSession for testing."""
+    if refresh_token_hash is None:
+        refresh_token_hash = f"hash_{uuid.uuid4().hex}"
+    if expires_at is None:
+        expires_at = datetime.now(timezone.utc) + timedelta(days=7)
+
+    auth_session = AuthSession(
+        user_id=user_id,
+        refresh_token_hash=refresh_token_hash,
+        user_agent=user_agent,
+        ip_address=ip_address,
+        expires_at=expires_at,
+    )
+    session.add(auth_session)
+    session.commit()
+    session.refresh(auth_session)
+    return auth_session
+
+
+class TestAuthSessionCreation:
+    """Tests for AuthSession creation and defaults."""
+
+    def test_create_auth_session(self, session):
+        """Test creating an AuthSession with all fields."""
+        user = _create_user(session)
+        auth_session = _create_auth_session(session, user.id)
+
+        assert auth_session.id is not None
+        assert isinstance(auth_session.id, uuid.UUID)
+        assert auth_session.user_id == user.id
+        assert auth_session.refresh_token_hash.startswith("hash_")
+        assert auth_session.user_agent == "Mozilla/5.0"
+        assert auth_session.ip_address == "192.168.1.1"
+        assert auth_session.expires_at is not None
+        assert auth_session.created_at is not None
+        assert auth_session.revoked_at is None
+
+    def test_auth_session_uuid_primary_key(self, session):
+        """Test that AuthSession uses UUID primary key."""
+        user = _create_user(session)
+        auth_session = _create_auth_session(session, user.id)
+
+        assert isinstance(auth_session.id, uuid.UUID)
+
+    def test_auth_session_created_at_default(self, session):
+        """Test that created_at has a default value."""
+        user = _create_user(session)
+        auth_session = _create_auth_session(session, user.id)
+
+        assert auth_session.created_at is not None
+        assert auth_session.created_at.tzinfo is not None
+
+    def test_auth_session_timezone_aware_timestamps(self, session):
+        """Test that all timestamp fields are timezone-aware."""
+        user = _create_user(session)
+        expires = datetime.now(timezone.utc) + timedelta(days=7)
+        auth_session = _create_auth_session(
+            session, user.id, expires_at=expires
+        )
+
+        assert auth_session.expires_at.tzinfo is not None
+        assert auth_session.created_at.tzinfo is not None
+
+
+class TestAuthSessionNullableFields:
+    """Tests for AuthSession nullable fields."""
+
+    def test_auth_session_nullable_user_agent(self, session):
+        """Test that user_agent can be NULL."""
+        user = _create_user(session)
+        auth_session = _create_auth_session(session, user.id, user_agent=None)
+
+        assert auth_session.user_agent is None
+
+    def test_auth_session_nullable_ip_address(self, session):
+        """Test that ip_address can be NULL."""
+        user = _create_user(session)
+        auth_session = _create_auth_session(session, user.id, ip_address=None)
+
+        assert auth_session.ip_address is None
+
+    def test_auth_session_nullable_revoked_at(self, session):
+        """Test that revoked_at can be NULL (active session)."""
+        user = _create_user(session)
+        auth_session = _create_auth_session(session, user.id)
+
+        assert auth_session.revoked_at is None
+
+
+class TestAuthSessionUniqueConstraint:
+    """Tests for AuthSession unique constraints."""
+
+    def test_auth_session_unique_refresh_token_hash(self, session):
+        """Test that refresh_token_hash must be unique."""
+        user = _create_user(session)
+        token_hash = f"unique_hash_{uuid.uuid4().hex}"
+
+        _create_auth_session(session, user.id, refresh_token_hash=token_hash)
+
+        # Try to create another session with the same hash
+        duplicate = AuthSession(
+            user_id=user.id,
+            refresh_token_hash=token_hash,
+            expires_at=datetime.now(timezone.utc) + timedelta(days=7),
+        )
+        session.add(duplicate)
+
+        with pytest.raises(IntegrityError):
+            session.commit()
+
+
+class TestAuthSessionForeignKey:
+    """Tests for AuthSession foreign key relationships."""
+
+    def test_auth_session_user_fk_cascade_delete(self, session, engine):
+        """Test that deleting a user cascades to their auth sessions."""
+        user = _create_user(session)
+        auth_session = _create_auth_session(session, user.id)
+        session_id = auth_session.id
+
+        # Delete the user
+        session.delete(user)
+        session.commit()
+
+        # Verify the session was deleted
+        result = session.exec(
+            select(AuthSession).where(AuthSession.id == session_id)
+        ).first()
+        assert result is None
+
+
+class TestAuthSessionRevocation:
+    """Tests for AuthSession revocation behavior."""
+
+    def test_auth_session_revocation(self, session):
+        """Test that revoking a session sets revoked_at."""
+        user = _create_user(session)
+        auth_session = _create_auth_session(session, user.id)
+
+        assert auth_session.revoked_at is None
+
+        # Revoke the session
+        revoke_time = datetime.now(timezone.utc)
+        auth_session.revoked_at = revoke_time
+        session.add(auth_session)
+        session.commit()
+        session.refresh(auth_session)
+
+        assert auth_session.revoked_at is not None
+        assert auth_session.revoked_at.tzinfo is not None
+
+    def test_auth_session_expired_can_be_stored(self, session):
+        """Test that expired sessions can be stored."""
+        user = _create_user(session)
+        past_time = datetime.now(timezone.utc) - timedelta(days=1)
+        auth_session = _create_auth_session(
+            session, user.id, expires_at=past_time
+        )
+
+        assert auth_session.expires_at < datetime.now(timezone.utc)
+
+
+class TestAuthSessionIndexes:
+    """Tests for AuthSession indexes."""
+
+    def test_auth_session_indexes_exist(self, engine):
+        """Test that expected indexes exist on auth_sessions table."""
+        inspector = inspect(engine)
+        indexes = inspector.get_indexes("auth_sessions")
+        index_names = {idx["name"] for idx in indexes}
+
+        assert "ix_auth_sessions_user_id" in index_names
+        assert "ix_auth_sessions_expires_at" in index_names
