@@ -17,6 +17,8 @@ from deskspace_backend.models.order import (
 )
 from deskspace_backend.models.order_item import OrderItem
 from deskspace_backend.models.auth_session import AuthSession
+from deskspace_backend.models.store_setting import StoreSetting
+from deskspace_backend.models.order_sequence import OrderSequence
 
 __all__ = [
     "UserRole",
@@ -30,4 +32,6 @@ __all__ = [
     "PaymentStatus",
     "OrderItem",
     "AuthSession",
+    "StoreSetting",
+    "OrderSequence",
 ]

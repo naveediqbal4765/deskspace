@@ -17,13 +17,16 @@ from deskspace_backend.models import (
     Category,
     Order,
     OrderItem,
+    OrderSequence,
     OrderStatus,
     PaymentMethod,
     PaymentStatus,
     Product,
+    StoreSetting,
     User,
     UserRole,
 )
+from deskspace_backend.services.order_sequence import allocate_order_number
 
 
 @pytest.fixture(scope="session")
@@ -2779,3 +2782,379 @@ class TestAuthSessionIndexes:
 
         assert "ix_auth_sessions_user_id" in index_names
         assert "ix_auth_sessions_expires_at" in index_names
+
+
+# ---------------------------------------------------------------------------
+# StoreSetting model tests
+# ---------------------------------------------------------------------------
+
+
+def _create_store_setting(
+    session,
+    key=None,
+    value="test_value",
+    description=None,
+):
+    """Helper to create a StoreSetting for testing."""
+    if key is None:
+        key = f"test_key_{uuid.uuid4().hex}"
+    setting = StoreSetting(
+        key=key,
+        value=value,
+        description=description,
+    )
+    session.add(setting)
+    session.commit()
+    session.refresh(setting)
+    return setting
+
+
+class TestStoreSettingCreation:
+    """Tests for StoreSetting creation and defaults."""
+
+    def test_create_store_setting(self, session):
+        """Test creating a StoreSetting with all fields."""
+        setting = _create_store_setting(
+            session,
+            key="store_name",
+            value="DeskSpace Store",
+            description="The name of the store",
+        )
+
+        assert setting.id is not None
+        assert isinstance(setting.id, uuid.UUID)
+        assert setting.key == "store_name"
+        assert setting.value == "DeskSpace Store"
+        assert setting.description == "The name of the store"
+
+    def test_store_setting_uuid_primary_key(self, session):
+        """Test that StoreSetting uses UUID primary key."""
+        setting = _create_store_setting(session)
+
+        assert isinstance(setting.id, uuid.UUID)
+        assert str(setting.id)
+
+    def test_store_setting_required_fields(self, session):
+        """Test that key and value are required."""
+        # Missing key
+        setting = StoreSetting(value="test")
+        session.add(setting)
+
+        with pytest.raises(IntegrityError):
+            session.commit()
+
+        session.rollback()
+
+    def test_store_setting_nullable_description(self, session):
+        """Test that description can be NULL."""
+        setting = _create_store_setting(session, description=None)
+
+        assert setting.description is None
+
+    def test_store_setting_description_can_be_set(self, session):
+        """Test that description can be set."""
+        setting = _create_store_setting(
+            session, description="A test description"
+        )
+
+        assert setting.description == "A test description"
+
+
+class TestStoreSettingConstraints:
+    """Tests for StoreSetting constraints."""
+
+    def test_store_setting_unique_key(self, session):
+        """Test that key must be unique."""
+        key = f"unique_key_{uuid.uuid4().hex}"
+        _create_store_setting(session, key=key, value="first")
+
+        duplicate = StoreSetting(key=key, value="second")
+        session.add(duplicate)
+
+        with pytest.raises(IntegrityError):
+            session.commit()
+
+    def test_store_setting_timestamp_timezone_aware(self, session):
+        """Test that updated_at is timezone-aware."""
+        setting = _create_store_setting(session)
+
+        assert isinstance(setting.updated_at, datetime)
+        assert setting.updated_at.tzinfo is not None
+        assert setting.updated_at.utcoffset() is not None
+
+    def test_store_setting_updated_at_changes_on_update(self, session):
+        """Test that updated_at changes when the setting is modified."""
+        setting = _create_store_setting(session)
+        original_updated_at = setting.updated_at
+
+        time.sleep(0.01)
+
+        setting.value = "new_value"
+        session.add(setting)
+        session.commit()
+        session.refresh(setting)
+
+        assert setting.updated_at > original_updated_at
+
+
+class TestStoreSettingTableStructure:
+    """Tests for StoreSetting table structure."""
+
+    def test_store_setting_table_name(self):
+        """Test that table name is store_settings."""
+        assert StoreSetting.__tablename__ == "store_settings"
+
+    def test_store_setting_column_nullability(self, engine):
+        """Test column nullability for store_settings table."""
+        columns = inspect(engine).get_columns("store_settings")
+        column_map = {column["name"]: column for column in columns}
+
+        # Required columns
+        assert column_map["key"]["nullable"] is False
+        assert column_map["value"]["nullable"] is False
+        assert column_map["updated_at"]["nullable"] is False
+
+        # Nullable columns
+        assert column_map["description"]["nullable"] is True
+
+    def test_store_setting_unique_constraint(self, engine):
+        """Test that key has a unique constraint."""
+        constraints = inspect(engine).get_unique_constraints("store_settings")
+        unique_columns = {
+            tuple(constraint["column_names"]) for constraint in constraints
+        }
+
+        assert ("key",) in unique_columns
+
+
+# ---------------------------------------------------------------------------
+# OrderSequence model tests
+# ---------------------------------------------------------------------------
+
+
+def _create_order_sequence(
+    session,
+    year=2026,
+    last_value=0,
+):
+    """Helper to create an OrderSequence for testing."""
+    sequence = OrderSequence(
+        year=year,
+        last_value=last_value,
+    )
+    session.add(sequence)
+    session.commit()
+    session.refresh(sequence)
+    return sequence
+
+
+class TestOrderSequenceCreation:
+    """Tests for OrderSequence creation and defaults."""
+
+    def test_create_order_sequence(self, session):
+        """Test creating an OrderSequence with all fields."""
+        sequence = _create_order_sequence(session, year=2026, last_value=100)
+
+        assert sequence.id is not None
+        assert isinstance(sequence.id, uuid.UUID)
+        assert sequence.year == 2026
+        assert sequence.last_value == 100
+
+    def test_order_sequence_default_last_value(self, session):
+        """Test that last_value defaults to 0."""
+        sequence = OrderSequence(year=2027)
+        session.add(sequence)
+        session.commit()
+        session.refresh(sequence)
+
+        assert sequence.last_value == 0
+
+    def test_order_sequence_uuid_primary_key(self, session):
+        """Test that OrderSequence uses UUID primary key."""
+        sequence = _create_order_sequence(
+            session,
+            year=2000 + uuid.uuid4().int % 8000,
+            )
+
+        assert isinstance(sequence.id, uuid.UUID)
+        assert str(sequence.id)
+
+
+class TestOrderSequenceConstraints:
+    """Tests for OrderSequence constraints."""
+
+    def test_order_sequence_unique_year(self, session):
+        """Test that year must be unique."""
+        _create_order_sequence(session, year=2028)
+
+        duplicate = OrderSequence(year=2028, last_value=5)
+        session.add(duplicate)
+
+        with pytest.raises(IntegrityError):
+            session.commit()
+
+    def test_order_sequence_invalid_year_too_low(self, session):
+        """Test that year below 2000 is rejected."""
+        sequence = OrderSequence(year=1999, last_value=0)
+        session.add(sequence)
+
+        with pytest.raises(IntegrityError):
+            session.commit()
+
+    def test_order_sequence_invalid_year_too_high(self, session):
+        """Test that year above 9999 is rejected."""
+        sequence = OrderSequence(year=10000, last_value=0)
+        session.add(sequence)
+
+        with pytest.raises(IntegrityError):
+            session.commit()
+
+    def test_order_sequence_negative_last_value_rejected(self, session):
+        """Test that negative last_value is rejected."""
+        sequence = OrderSequence(year=2029, last_value=-1)
+        session.add(sequence)
+
+        with pytest.raises(IntegrityError):
+            session.commit()
+
+    def test_order_sequence_zero_last_value_allowed(self, session):
+        """Test that zero last_value is allowed."""
+        sequence = _create_order_sequence(session, year=2030, last_value=0)
+
+        assert sequence.last_value == 0
+
+    def test_order_sequence_timestamp_behavior(self, session):
+        """Test that updated_at is timezone-aware and updates on modification."""
+        sequence = _create_order_sequence(session, year=2031)
+
+        assert isinstance(sequence.updated_at, datetime)
+        assert sequence.updated_at.tzinfo is not None
+        assert sequence.updated_at.utcoffset() is not None
+
+        original_updated_at = sequence.updated_at
+        time.sleep(0.01)
+
+        sequence.last_value = 10
+        session.add(sequence)
+        session.commit()
+        session.refresh(sequence)
+
+        assert sequence.updated_at > original_updated_at
+
+
+class TestOrderSequenceTableStructure:
+    """Tests for OrderSequence table structure."""
+
+    def test_order_sequence_table_name(self):
+        """Test that table name is order_sequences."""
+        assert OrderSequence.__tablename__ == "order_sequences"
+
+    def test_order_sequence_column_nullability(self, engine):
+        """Test column nullability for order_sequences table."""
+        columns = inspect(engine).get_columns("order_sequences")
+        column_map = {column["name"]: column for column in columns}
+
+        # All columns should be NOT NULL
+        assert column_map["year"]["nullable"] is False
+        assert column_map["last_value"]["nullable"] is False
+        assert column_map["updated_at"]["nullable"] is False
+
+    def test_order_sequence_check_constraints_exist(self, engine):
+        """Test that check constraints exist on order_sequences table."""
+        constraints = inspect(engine).get_check_constraints("order_sequences")
+        constraint_names = {c["name"] for c in constraints}
+
+        assert "ck_order_sequences_year_range" in constraint_names
+        assert "ck_order_sequences_last_value_range" in constraint_names
+
+    def test_order_sequence_unique_constraint(self, engine):
+        """Test that year has a unique constraint."""
+        constraints = inspect(engine).get_unique_constraints("order_sequences")
+        unique_columns = {
+            tuple(constraint["column_names"]) for constraint in constraints
+        }
+
+        assert ("year",) in unique_columns
+
+
+class TestOrderSequenceAllocation:
+    """Tests for atomic order sequence allocation."""
+
+    def test_allocate_order_number_basic(self, engine):
+        """Test basic order number allocation."""
+        order_number = allocate_order_number(engine, year=2040)
+
+        assert order_number == "DS-2040-000001"
+
+    def test_allocate_order_number_sequential(self, engine):
+        """Test that repeated allocations return sequential values."""
+        first = allocate_order_number(engine, year=2041)
+        second = allocate_order_number(engine, year=2041)
+        third = allocate_order_number(engine, year=2041)
+
+        assert first == "DS-2041-000001"
+        assert second == "DS-2041-000002"
+        assert third == "DS-2041-000003"
+
+    def test_allocate_order_number_different_years(self, engine):
+        """Test that different years have independent sequences."""
+        year_a = allocate_order_number(engine, year=2042)
+        year_b = allocate_order_number(engine, year=2043)
+
+        assert year_a == "DS-2042-000001"
+        assert year_b == "DS-2043-000001"
+
+    def test_allocate_order_number_format(self, engine):
+        """Test that order number format is DS-YYYY-NNNNNN."""
+        order_number = allocate_order_number(engine, year=2044)
+
+        # Format: DS-YYYY-NNNNNN (16 characters max)
+        assert order_number.startswith("DS-")
+        assert len(order_number) <= 30  # VARCHAR(30) limit
+        parts = order_number.split("-")
+        assert len(parts) == 3
+        assert parts[0] == "DS"
+        assert parts[1] == "2044"
+        assert len(parts[2]) == 6
+        assert parts[2].isdigit()
+
+    def test_allocate_order_number_invalid_year(self, engine):
+        """Test that invalid year raises ValueError."""
+        with pytest.raises(ValueError, match="Year must be between"):
+            allocate_order_number(engine, year=1999)
+
+        with pytest.raises(ValueError, match="Year must be between"):
+            allocate_order_number(engine, year=10000)
+
+    def test_allocate_order_number_concurrent(self, engine):
+        """Test that concurrent allocations do not produce duplicates.
+
+        This test uses multiple database connections to simulate concurrent
+        requests and verifies that each allocation returns a unique value.
+        """
+        import concurrent.futures
+
+        year = 2045
+        num_allocations = 10
+
+        def allocate():
+            return allocate_order_number(engine, year=year)
+
+        with concurrent.futures.ThreadPoolExecutor(
+            max_workers=num_allocations
+        ) as executor:
+            futures = [executor.submit(allocate) for _ in range(num_allocations)]
+            results = [f.result() for f in futures]
+
+        # All results should be unique
+        assert len(results) == len(set(results)), "Duplicate order numbers generated"
+
+        # All results should be for the correct year
+        for result in results:
+            assert result.startswith(f"DS-{year}-")
+
+        # Verify we got sequential values (1 through num_allocations)
+        sequence_numbers = sorted(
+            int(r.split("-")[2]) for r in results
+        )
+        assert sequence_numbers == list(range(1, num_allocations + 1))
