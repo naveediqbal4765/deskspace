@@ -12,9 +12,11 @@ class OrderSequence(SQLModel, table=True):
 
     Table: order_sequences
     Primary key: UUID
-    Tracks the last allocated order number per year for atomic sequence generation.
-    The year field is unique to ensure one sequence per year.
-    Check constraints ensure year is within a sensible range and last_value is non-negative.
+
+    Tracks the last allocated order number per year for atomic
+    sequence generation. The year field is unique to ensure one
+    sequence per year. Check constraints ensure year is within a
+    sensible range and last_value is non-negative.
     """
 
     __tablename__ = "order_sequences"

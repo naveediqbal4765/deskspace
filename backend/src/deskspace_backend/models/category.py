@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
-from sqlalchemy import Column, String, Boolean, DateTime, Text
+from sqlalchemy import Boolean, Column, DateTime, String, Text
 from sqlmodel import Field, SQLModel
 
 
