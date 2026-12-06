@@ -1,15 +1,14 @@
 """Admin category endpoints for DeskSpace backend.
 
-NOTE: This router is NOT registered in api.py because admin authorization
-has not been implemented yet. Once an admin auth dependency is available,
-uncomment the registration in api.py and add the dependency to each endpoint.
+Provides CRUD operations for categories.
+Requires admin authentication for all endpoints.
 """
 
 import uuid
 
 from fastapi import APIRouter, HTTPException, status
 
-from deskspace_backend.dependencies import SessionDep
+from deskspace_backend.dependencies import CurrentAdminDep, SessionDep
 from deskspace_backend.models.category import Category
 from deskspace_backend.schemas.category import (
     CategoryAdminResponse,
@@ -29,6 +28,7 @@ router = APIRouter(prefix="/categories", tags=["admin-categories"])
 def create_category(
     data: CategoryCreate,
     session: SessionDep,
+    admin: CurrentAdminDep,
 ) -> Category:
     """Create a new category.
 
@@ -44,13 +44,20 @@ def create_category(
 
 
 @router.get("", response_model=list[CategoryAdminResponse])
-def list_categories(session: SessionDep) -> list[Category]:
+def list_categories(
+    session: SessionDep,
+    admin: CurrentAdminDep,
+) -> list[Category]:
     """Return all categories, including inactive ones."""
     return category_service.list_categories(session, include_inactive=True)
 
 
 @router.get("/{category_id}", response_model=CategoryAdminResponse)
-def get_category(category_id: uuid.UUID, session: SessionDep) -> Category:
+def get_category(
+    category_id: uuid.UUID,
+    session: SessionDep,
+    admin: CurrentAdminDep,
+) -> Category:
     """Retrieve a category by UUID.
 
     Returns HTTP 404 if the category does not exist.
@@ -71,6 +78,7 @@ def update_category(
     category_id: uuid.UUID,
     data: CategoryUpdate,
     session: SessionDep,
+    admin: CurrentAdminDep,
 ) -> Category:
     """Partially update an existing category.
 
@@ -98,6 +106,7 @@ def update_category(
 def deactivate_category(
     category_id: uuid.UUID,
     session: SessionDep,
+    admin: CurrentAdminDep,
 ) -> Category:
     """Soft-deactivate a category.
 
@@ -121,6 +130,7 @@ def deactivate_category(
 def activate_category(
     category_id: uuid.UUID,
     session: SessionDep,
+    admin: CurrentAdminDep,
 ) -> Category:
     """Reactivate a category.
 

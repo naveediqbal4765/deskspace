@@ -2,7 +2,10 @@
 
 import uuid
 from decimal import Decimal
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
+
+if TYPE_CHECKING:
+    from deskspace_backend.models.order import Order
 
 from sqlalchemy import (
     CheckConstraint,
@@ -14,7 +17,7 @@ from sqlalchemy import (
     String,
     text,
 )
-from sqlmodel import Field, SQLModel
+from sqlmodel import Field, Relationship, SQLModel
 
 
 class OrderItem(SQLModel, table=True):
@@ -87,3 +90,6 @@ class OrderItem(SQLModel, table=True):
     total_price: Decimal = Field(
         sa_column=Column(Numeric(10, 2), nullable=False),
     )
+
+    # Relationships
+    order: "Order" = Relationship(back_populates="items")

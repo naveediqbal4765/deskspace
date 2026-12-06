@@ -1,3 +1,4 @@
+
 """Category service for DeskSpace backend.
 
 Encapsulates all category business logic: creation, retrieval,
@@ -20,6 +21,7 @@ from deskspace_backend.schemas.category import (
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _generate_slug(name: str) -> str:
     """Generate a URL-friendly slug from a category name.
 
@@ -40,7 +42,7 @@ def _generate_slug(name: str) -> str:
 def _unique_slug(session: Session, base_slug: str) -> str:
     """Return a slug that is unique across the categories table.
 
-    If *base_slug* already exists, appends ``-2``, ``-3``, … until a
+    If base_slug already exists, appends -2, -3, … until a
     free slug is found.
     """
     candidate = base_slug
@@ -67,7 +69,7 @@ _SLUG_SUFFIX_RESERVE = 6
 def create_category(session: Session, data: CategoryCreate) -> Category:
     """Create and persist a new category.
 
-    The slug is auto-generated from *data.name* and made unique when
+    The slug is auto-generated from data.name and made unique when
     necessary.
 
     Raises:
@@ -83,6 +85,7 @@ def create_category(session: Session, data: CategoryCreate) -> Category:
     base_slug = _generate_slug(data.name)
     if not base_slug:
         base_slug = "category"
+
     # Truncate base slug to leave room for the uniqueness suffix.
     base_slug = base_slug[: _SLUG_MAX_LENGTH - _SLUG_SUFFIX_RESERVE]
     slug = _unique_slug(session, base_slug)
@@ -91,6 +94,7 @@ def create_category(session: Session, data: CategoryCreate) -> Category:
         name=data.name,
         slug=slug,
         description=data.description,
+        image_path=data.image_path,
     )
 
     try:
@@ -112,7 +116,7 @@ def list_categories(
 
     Args:
         session: Database session.
-        include_inactive: When ``True`` return all categories;
+        include_inactive: When True return all categories;
             otherwise return only active ones.
     """
     statement = select(Category)
@@ -127,7 +131,7 @@ def get_category_by_id(
 ) -> Category | None:
     """Retrieve a category by UUID (including inactive ones).
 
-    Returns ``None`` if no category matches.
+    Returns None if no category matches.
     """
     statement = select(Category).where(Category.id == category_id)
     return session.exec(statement).first()
@@ -139,7 +143,7 @@ def get_category_by_slug(
 ) -> Category | None:
     """Retrieve an active category by slug.
 
-    Returns ``None`` if no active category matches.
+    Returns None if no active category matches.
     """
     statement = select(Category).where(
         Category.slug == slug,
@@ -155,14 +159,14 @@ def update_category(
 ) -> Category | None:
     """Partially update an existing category.
 
-    Only the fields explicitly provided in *data* are modified.
-    The slug is **not** regenerated when the name changes.
+    Only the fields explicitly provided in data are modified.
+    The slug is not regenerated when the name changes.
 
     Raises:
         ValueError: If the new name conflicts with another category.
 
     Returns:
-        The updated ``Category``, or ``None`` if not found.
+        The updated Category, or None if not found.
     """
     category = get_category_by_id(session, category_id)
     if category is None:
@@ -207,9 +211,9 @@ def deactivate_category(
     session: Session,
     category_id: uuid.UUID,
 ) -> Category | None:
-    """Soft-deactivate a category (set ``is_active=False``).
+    """Soft-deactivate a category (set is_active=False).
 
-    Returns ``None`` if the category does not exist.
+    Returns None if the category does not exist.
     """
     category = get_category_by_id(session, category_id)
     if category is None:
@@ -232,9 +236,9 @@ def activate_category(
     session: Session,
     category_id: uuid.UUID,
 ) -> Category | None:
-    """Reactivate a category (set ``is_active=True``).
+    """Reactivate a category (set is_active=True).
 
-    Returns ``None`` if the category does not exist.
+    Returns None if the category does not exist.
     """
     category = get_category_by_id(session, category_id)
     if category is None:

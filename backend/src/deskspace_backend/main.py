@@ -1,3 +1,4 @@
+
 """FastAPI application entry point for DeskSpace backend."""
 
 import logging
@@ -14,7 +15,12 @@ from sqlalchemy.exc import IntegrityError
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from deskspace_backend.core.config import configure_logging, settings
-from deskspace_backend.routers import api, health
+from deskspace_backend.routers import auth, categories, products
+from deskspace_backend.routers.admin import categories as admin_categories
+from deskspace_backend.routers.admin import orders as admin_orders
+from deskspace_backend.routers.admin import products as admin_products
+from deskspace_backend.routers.customer import cart as customer_cart
+from deskspace_backend.routers.customer import orders as customer_orders
 
 configure_logging(debug=settings.debug)
 
@@ -23,12 +29,7 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """Application lifespan manager.
-
-    Creates application-scoped Redis client during startup
-    and closes it during shutdown.
-    """
-    # Startup: create Redis client
+    """Manage the application-scoped Redis client."""
     redis_client = aioredis.from_url(
         settings.redis_url,
         decode_responses=True,
@@ -38,7 +39,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     yield
 
-    # Shutdown: close Redis client
     await redis_client.aclose()
     logger.info("Redis client closed")
 
@@ -62,12 +62,7 @@ app.add_middleware(
 
 
 class RequestLoggingMiddleware:
-    """Lightweight ASGI middleware for request logging.
-
-    Logs HTTP method, path, status code and duration.
-    Never logs credentials, cookies, JWTs or request bodies.
-    Handles exceptions deliberately to ensure request information is logged.
-    """
+    """Log HTTP method, path, status code, and request duration."""
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
@@ -120,7 +115,7 @@ async def integrity_error_handler(
     request: Request,
     exc: IntegrityError,
 ) -> JSONResponse:
-    """Handle SQLAlchemy IntegrityError with a safe 409 response."""
+    """Handle database integrity errors."""
     logger.warning(
         "Integrity error on %s %s",
         request.method,
@@ -137,10 +132,7 @@ async def unhandled_exception_handler(
     request: Request,
     exc: Exception,
 ) -> JSONResponse:
-    """Handle unexpected exceptions with a safe 500 response.
-
-    Logs the full traceback server-side for debugging.
-    """
+    """Handle unexpected exceptions."""
     logger.exception(
         "Unhandled exception on %s %s",
         request.method,
@@ -152,9 +144,21 @@ async def unhandled_exception_handler(
     )
 
 
-# Register routers
-app.include_router(health.router)
-app.include_router(api.router)
+# Register application routers directly
+
+# Public endpoints
+app.include_router(auth.router)
+app.include_router(categories.router)
+app.include_router(products.router)
+
+# Customer endpoints
+app.include_router(customer_orders.router, prefix="/customer")
+app.include_router(customer_cart.router, prefix="/customer")
+
+# Admin endpoints
+app.include_router(admin_categories.router, prefix="/admin")
+app.include_router(admin_orders.router, prefix="/admin")
+app.include_router(admin_products.router, prefix="/admin")
 
 
 @app.get("/")

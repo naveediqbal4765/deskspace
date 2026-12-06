@@ -1,15 +1,14 @@
 """Admin product endpoints for DeskSpace backend.
 
-NOTE: This router is NOT registered in api.py because admin authorization
-has not been implemented yet. Once an admin auth dependency is available,
-uncomment the registration in api.py and add the dependency to each endpoint.
+Provides CRUD operations for products.
+Requires admin authentication for all endpoints.
 """
 
 import uuid
 
 from fastapi import APIRouter, HTTPException, status
 
-from deskspace_backend.dependencies import SessionDep
+from deskspace_backend.dependencies import CurrentAdminDep, SessionDep
 from deskspace_backend.models.product import Product
 from deskspace_backend.schemas.product import (
     ProductAdminResponse,
@@ -29,6 +28,7 @@ router = APIRouter(prefix="/products", tags=["admin-products"])
 def create_product(
     data: ProductCreate,
     session: SessionDep,
+    admin: CurrentAdminDep,
 ) -> Product:
     """Create a new product.
 
@@ -45,13 +45,20 @@ def create_product(
 
 
 @router.get("", response_model=list[ProductAdminResponse])
-def list_products(session: SessionDep) -> list[Product]:
+def list_products(
+    session: SessionDep,
+    admin: CurrentAdminDep,
+) -> list[Product]:
     """Return all products, including inactive ones."""
     return product_service.list_products(session, include_inactive=True)
 
 
 @router.get("/{product_id}", response_model=ProductAdminResponse)
-def get_product(product_id: uuid.UUID, session: SessionDep) -> Product:
+def get_product(
+    product_id: uuid.UUID,
+    session: SessionDep,
+    admin: CurrentAdminDep,
+) -> Product:
     """Retrieve a product by UUID.
 
     Returns HTTP 404 if the product does not exist.
@@ -72,6 +79,7 @@ def update_product(
     product_id: uuid.UUID,
     data: ProductUpdate,
     session: SessionDep,
+    admin: CurrentAdminDep,
 ) -> Product:
     """Partially update an existing product.
 
@@ -104,6 +112,7 @@ def update_product(
 def deactivate_product(
     product_id: uuid.UUID,
     session: SessionDep,
+    admin: CurrentAdminDep,
 ) -> Product:
     """Soft-deactivate a product.
 
@@ -127,6 +136,7 @@ def deactivate_product(
 def activate_product(
     product_id: uuid.UUID,
     session: SessionDep,
+    admin: CurrentAdminDep,
 ) -> Product:
     """Reactivate a product.
 

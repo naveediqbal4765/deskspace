@@ -33,6 +33,10 @@ class Category(SQLModel, table=True):
         default=None,
         sa_column=Column(Text, nullable=True),
     )
+    image_path: Optional[str] = Field(
+        default=None,
+        sa_column=Column(String(500), nullable=True),
+    )
     is_active: bool = Field(
         default=True,
         sa_column=Column(Boolean, nullable=False, default=True),

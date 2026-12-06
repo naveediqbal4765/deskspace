@@ -1,3 +1,4 @@
+
 """Category schemas for DeskSpace backend."""
 
 import uuid
@@ -23,18 +24,22 @@ class CategoryCreate(BaseModel):
         default=None,
         description="Optional category description.",
     )
+    image_path: str | None = Field(
+        default=None,
+        max_length=500,
+        description="Optional category image path.",
+    )
 
 
 class CategoryUpdate(BaseModel):
     """Schema for partially updating an existing category.
 
-    Only `name` and `description` may be modified.
-    Fields `slug`, `id`, `is_active`, and timestamps are managed server-side
-    and must not be supplied by clients.
+    Only name, description, and image_path may be modified.
+    Fields slug, id, is_active, and timestamps are managed server-side.
 
-    `name` may be omitted for partial updates, but explicitly setting it
-    to `null` is rejected (HTTP 422). Use a non-null string to rename.
-    `description` may be set to `null` to clear it.
+    name may be omitted for partial updates, but explicitly setting it
+    to null is rejected (HTTP 422).
+    description and image_path may be set to null to clear them.
     """
 
     name: str | None = Field(
@@ -47,6 +52,11 @@ class CategoryUpdate(BaseModel):
         default=None,
         description="Optional category description.",
     )
+    image_path: str | None = Field(
+        default=None,
+        max_length=500,
+        description="Optional category image path.",
+    )
 
     @field_validator("name", mode="before")
     @classmethod
@@ -58,10 +68,7 @@ class CategoryUpdate(BaseModel):
 
 
 class CategoryResponse(BaseModel):
-    """Public response schema for Category data.
-
-    Serializes SQLModel Category objects for public API responses.
-    """
+    """Public response schema for Category data."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -69,14 +76,11 @@ class CategoryResponse(BaseModel):
     name: str
     slug: str
     description: str | None
+    image_path: str | None
 
 
 class CategoryAdminResponse(BaseModel):
-    """Admin response schema for Category data.
-
-    Includes all public fields plus internal metadata
-    (is_active, created_at, updated_at) for admin dashboards.
-    """
+    """Admin response schema for Category data."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -84,6 +88,7 @@ class CategoryAdminResponse(BaseModel):
     name: str
     slug: str
     description: str | None
+    image_path: str | None
     is_active: bool
     created_at: datetime
     updated_at: datetime

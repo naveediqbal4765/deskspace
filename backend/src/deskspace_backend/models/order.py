@@ -4,7 +4,10 @@ import enum
 import uuid
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
+
+if TYPE_CHECKING:
+    from deskspace_backend.models.order_item import OrderItem
 
 from sqlalchemy import (
     CheckConstraint,
@@ -17,7 +20,7 @@ from sqlalchemy import (
     String,
     text,
 )
-from sqlmodel import Field, SQLModel
+from sqlmodel import Field, Relationship, SQLModel
 
 
 class OrderStatus(str, enum.Enum):
@@ -207,3 +210,6 @@ class Order(SQLModel, table=True):
             onupdate=lambda: datetime.now(timezone.utc),
         ),
     )
+
+    # Relationships
+    items: list["OrderItem"] = Relationship(back_populates="order")
