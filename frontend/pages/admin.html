@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Dashboard — DESKSPACE®</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            cream: '#f7f4ef',
+            sand: '#e4dcd0',
+            dark: '#1c1916',
+            muted: '#6e655c',
+            accent: '#4b1d12',
+            olive: '#3b3a21',
+          },
+          fontFamily: {
+            display: ['"Bebas Neue"', 'Impact', 'sans-serif'],
+            body: ['Inter', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+  <style type="text/tailwindcss">
+    :root {
+      --color-white: #fff; --color-cream: #f7f4ef; --color-sand: #e4dcd0;
+      --color-dark: #1c1916; --color-muted: #6e655c; --color-accent: #4b1d12;
+      --color-border: rgba(28, 25, 22, 0.18); --color-olive: #3b3a21;
+      --color-light-cream: #faf9f7; --color-danger: #9e2a2b;
+      --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+    }
+    [data-theme="dark"] {
+      --color-white: #141210; --color-cream: #1c1916; --color-sand: #2a2520;
+      --color-dark: #f7f4ef; --color-muted: #a89f95; --color-accent: #d47a5e;
+      --color-border: rgba(247, 244, 239, 0.16); --color-olive: #484729;
+      --color-light-cream: #221e1a;
+    }
+    html { scroll-behavior: smooth; scrollbar-gutter: stable; }
+    body { font-family: 'Inter', sans-serif; color: var(--color-dark); background: var(--color-white); overflow-x: hidden; }
+    * { scrollbar-width: thin; scrollbar-color: rgba(28, 25, 22, 0.28) var(--color-cream); }
+    [data-theme="dark"] * { scrollbar-color: rgba(247, 244, 239, 0.25) var(--color-cream); }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: var(--color-cream); }
+    ::-webkit-scrollbar-thumb { background: rgba(28, 25, 22, 0.25); border-radius: 999px; border: 2px solid var(--color-cream); }
+    ::-webkit-scrollbar-thumb:hover { background: var(--color-muted); }
+
+    @layer components {
+      .page-transition { @apply fixed inset-0 z-[10000] flex items-center justify-center pointer-events-none transition-all duration-500; background: #0e0c0b; }
+      .page-transition.is-hidden { @apply opacity-0 invisible; }
+      .page-transition__logo { @apply font-display text-5xl tracking-wider; color: #f7f4ef; }
+
+      .nav { @apply fixed top-0 left-0 right-0 z-[1000] h-16 backdrop-blur-md border-b border-transparent transition-colors; background: rgba(255,255,255,0.92); }
+      [data-theme="dark"] .nav { background: rgba(20,18,16,0.9); }
+      .nav.is-scrolled { border-bottom-color: var(--color-border); }
+      .nav__inner { @apply max-w-[1440px] mx-auto h-full flex items-center justify-between px-4 md:px-10 gap-6; }
+      .nav__logo { @apply font-display text-[22px] tracking-wider whitespace-nowrap; }
+      .nav__links { @apply hidden md:flex items-center gap-8; }
+      .nav__link { @apply text-[13px] font-medium uppercase tracking-wide relative transition-colors hover:opacity-70; }
+      .nav__link.is-active::after { content: ''; @apply absolute -bottom-1 left-0 w-full h-px; background: var(--color-dark); }
+      .nav__actions { @apply flex items-center gap-2.5; }
+      .nav__action-btn { @apply w-10 h-10 flex items-center justify-center rounded-full relative transition-colors; }
+      .nav__action-btn:hover { background: var(--color-cream); }
+      .nav__action-btn svg { @apply w-5 h-5; }
+      .nav__cart-count { @apply absolute top-0.5 right-0.5 w-[18px] h-[18px] text-[10px] font-semibold rounded-full flex items-center justify-center opacity-0 scale-50 transition-all; background: var(--color-dark); color: var(--color-white); }
+      .nav__cart-count.is-visible { @apply opacity-100 scale-100; }
+      .nav__menu-toggle { @apply flex md:hidden flex-col gap-[5px] w-10 h-10 items-center justify-center; }
+      .nav__menu-toggle span { @apply block w-5 h-0.5; background: var(--color-dark); }
+      .nav__theme-toggle .icon-sun { @apply hidden; }
+      .nav__theme-toggle .icon-moon { @apply block; }
+      [data-theme="dark"] .nav__theme-toggle .icon-sun { @apply block; }
+      [data-theme="dark"] .nav__theme-toggle .icon-moon { @apply hidden; }
+
+      .nav__mobile-overlay { @apply fixed inset-0 z-[9999] translate-x-full invisible transition-all duration-300 overflow-y-auto; background: var(--color-white); }
+      .nav__mobile-overlay.is-open { @apply translate-x-0 visible; }
+      .nav__mobile-inner { @apply flex flex-col min-h-screen; }
+      .nav__mobile-header { @apply flex items-center justify-between px-6 py-5 border-b; border-color: var(--color-border); }
+      .nav__mobile-title { @apply font-display text-2xl tracking-wider; }
+      .nav__mobile-close svg { @apply w-6 h-6; }
+      .nav__mobile-links { @apply flex flex-col px-6 py-5; }
+      .nav__mobile-link { @apply font-display text-4xl uppercase py-3.5 border-b; border-color: var(--color-border); }
+      .nav__mobile-footer { @apply mt-auto p-6 flex flex-col gap-3; }
+      .nav__mobile-footer .nav__mobile-link { @apply font-body text-sm font-medium uppercase py-2 border-b-0; }
+
+      .page-main { @apply pt-16 min-h-[70vh]; }
+      .container { @apply max-w-[1440px] mx-auto px-5 md:px-10; }
+      .page-hero { @apply px-5 py-12 md:px-10 md:py-16 border-b; background: var(--color-cream); border-color: var(--color-border); }
+      .page-hero--olive { background: var(--color-olive); color: #f7f4ef; }
+      .page-hero__inner { @apply max-w-[1440px] mx-auto flex flex-col gap-3.5; }
+      .page-hero__title { @apply font-display text-5xl md:text-8xl leading-[0.9] uppercase opacity-0 translate-y-6 transition-all duration-700; }
+      body.is-ready .page-hero__title { @apply opacity-100 translate-y-0; }
+      .page-hero__subtitle { @apply text-base max-w-[580px] leading-relaxed opacity-0 translate-y-4 transition-all duration-700 delay-100; color: var(--color-muted); }
+      body.is-ready .page-hero__subtitle { @apply opacity-100 translate-y-0; }
+      .page-hero--olive .page-hero__subtitle { color: rgba(247,244,239,0.82); }
+      .breadcrumb { @apply flex items-center gap-2.5 text-xs uppercase tracking-wider; color: var(--color-muted); }
+      .section-header { @apply flex flex-wrap justify-between items-end mb-12 gap-6; }
+      .section-tag { @apply text-[11px] font-medium uppercase tracking-wider; color: var(--color-muted); }
+      .section-title { @apply font-display text-4xl md:text-6xl leading-[0.9] uppercase; }
+      .text-link { @apply inline-flex items-center gap-2.5 text-sm font-medium uppercase tracking-wide pb-1.5 border-b transition-colors; border-color: var(--color-dark); }
+      .text-link--light { color: #f7f4ef; border-color: #f7f4ef; }
+
+      .btn { @apply inline-flex items-center justify-center gap-2.5 px-7 py-3.5 text-[13px] font-medium uppercase tracking-wide rounded-full transition-all cursor-pointer whitespace-nowrap; }
+      .btn--sm { @apply px-4 py-2.5 text-[11px]; }
+      .btn--primary { background: var(--color-dark); color: var(--color-white); }
+      .btn--primary:hover { opacity: 0.88; transform: scale(1.02); }
+      .btn--secondary { @apply border bg-transparent; border-color: var(--color-dark); color: var(--color-dark); }
+      .btn--secondary:hover { background: var(--color-dark); color: var(--color-white); }
+      .btn--ghost { background: var(--color-cream); color: var(--color-dark); }
+      .btn--danger { @apply border bg-transparent; color: var(--color-danger); border-color: rgba(158,42,43,0.35); }
+      .btn--danger:hover { background: var(--color-danger); color: #fff; }
+      .btn--full { @apply w-full; }
+      .pill { @apply inline-flex items-center gap-1.5 px-4 py-2 border rounded-full text-xs font-medium uppercase tracking-wide transition-all cursor-pointer; border-color: var(--color-border); background: var(--color-white); }
+      .pill.is-active { background: var(--color-dark); color: var(--color-white); border-color: var(--color-dark); }
+      .material-chip { @apply w-7 h-7 border rounded-sm inline-flex items-center justify-center text-[10px] font-medium uppercase; }
+
+      .status-badge { @apply inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold uppercase tracking-wide; }
+      .status-badge--pending { background: rgba(243,234,216,0.22); color: #9a6b1f; }
+      .status-badge--confirmed { background: rgba(236,232,220,0.25); color: #615b33; }
+      .status-badge--processing { background: rgba(227,236,231,0.25); color: #245c3c; }
+      .status-badge--shipped { background: rgba(228,233,242,0.25); color: #264373; }
+      .status-badge--delivered, .status-badge--active { background: rgba(45,138,78,0.16); color: #2d8a4e; }
+      .status-badge--cancelled, .status-badge--inactive { background: rgba(158,42,43,0.14); color: #9e2a2b; }
+
+      .form-grid { @apply grid grid-cols-1 md:grid-cols-2 gap-5; }
+      .form-group { @apply flex flex-col gap-2; }
+      .form-group--full { @apply md:col-span-2; }
+      .form-label { @apply text-[11px] font-semibold uppercase tracking-wider; color: var(--color-muted); }
+      .form-input, .form-select, .form-textarea { @apply w-full px-4 py-3.5 border rounded-[10px] text-[15px] outline-none transition-all; border-color: var(--color-border); background: var(--color-white); color: var(--color-dark); }
+      .form-input:focus, .form-select:focus, .form-textarea:focus { border-color: var(--color-dark); }
+      .form-textarea { @apply min-h-[120px] resize-y; }
+
+      .shop-section { @apply px-5 py-10 md:px-10 md:py-14 pb-24; }
+      .shop-toolbar { @apply flex flex-wrap items-center justify-between gap-5 pb-8 mb-10 border-b; border-color: var(--color-border); }
+      .shop-filters { @apply flex flex-wrap gap-2.5; }
+      .shop-controls { @apply flex flex-wrap items-center gap-3.5; }
+      .shop-search { @apply relative w-full sm:w-60; }
+      .shop-search input { @apply w-full py-2.5 pr-4 pl-10 border rounded-full text-[13px] outline-none; border-color: var(--color-border); background: var(--color-white); color: var(--color-dark); }
+      .shop-search svg { @apply absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none; color: var(--color-muted); }
+      .shop-count { @apply text-xs uppercase tracking-wider mb-6; color: var(--color-muted); }
+      .products-grid { @apply grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8; }
+      .product-card { @apply flex flex-col gap-4 transition-transform duration-300 hover:-translate-y-1; }
+      .product-card__image { @apply aspect-[4/5] overflow-hidden relative rounded-sm; background: var(--color-cream); }
+      .product-card__image img { @apply w-full h-full object-cover transition-transform duration-500; }
+      .product-card:hover .product-card__image img { @apply scale-105; }
+      .product-card__badge { @apply absolute top-4 left-4 text-[10px] font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full; background: var(--color-dark); color: var(--color-white); }
+      .product-card__info { @apply flex flex-col gap-1; }
+      .product-card__name { @apply text-base font-medium; }
+      .product-card__category { @apply text-xs uppercase tracking-wide; color: var(--color-muted); }
+      .product-card__price { @apply text-[15px] font-medium mt-0.5; }
+      .product-card__add-btn { @apply mt-2 px-5 py-2.5 text-xs font-medium uppercase tracking-wide rounded-full self-start transition-all; background: var(--color-dark); color: var(--color-white); }
+
+      .ds-dropdown { @apply relative inline-block; }
+      .ds-dropdown--field { @apply block w-full; }
+      .ds-dropdown__native { @apply absolute opacity-0 pointer-events-none w-px h-px; }
+      .ds-dropdown__trigger { @apply inline-flex items-center justify-between gap-3 px-4 py-2.5 border rounded-full text-xs font-medium uppercase tracking-wide cursor-pointer whitespace-nowrap transition-all; border-color: var(--color-border); background: var(--color-white); color: var(--color-dark); }
+      .ds-dropdown--field .ds-dropdown__trigger { @apply w-full px-4 py-3.5 rounded-[10px] text-[15px] font-normal normal-case tracking-normal; }
+      .ds-dropdown__chevron { @apply w-3.5 h-3.5 shrink-0 transition-transform duration-200; }
+      .ds-dropdown.is-open .ds-dropdown__chevron { @apply rotate-180; }
+      .ds-dropdown__menu { @apply absolute top-[calc(100%+6px)] left-0 min-w-full z-[2000] border rounded-[10px] p-1.5 shadow-2xl opacity-0 invisible -translate-y-1.5 transition-all max-h-60 overflow-y-auto; background: var(--color-white); border-color: var(--color-border); }
+      .ds-dropdown.is-open .ds-dropdown__menu { @apply opacity-100 visible translate-y-0; }
+      .ds-dropdown__option { @apply w-full flex items-center justify-between gap-3 px-3 py-2 rounded-md text-[13px] text-left transition-colors; color: var(--color-dark); }
+      .ds-dropdown__option:hover { background: var(--color-cream); }
+      .ds-dropdown__option.is-selected { background: var(--color-dark); color: var(--color-white); @apply font-medium; }
+
+      .product-detail { @apply px-5 py-10 md:px-10 md:py-12 pb-24; }
+      .product-detail__grid { @apply max-w-[1440px] mx-auto grid grid-cols-1 lg:grid-cols-[1.15fr_0.85fr] gap-10 lg:gap-16 items-start; }
+      .product-gallery { @apply lg:sticky lg:top-24 flex flex-col gap-4; }
+      .product-gallery__main { @apply aspect-[4/5] rounded-[20px] overflow-hidden; background: var(--color-cream); }
+      .product-gallery__main img { @apply w-full h-full object-cover; }
+      .product-gallery__thumbs { @apply grid grid-cols-4 gap-3; }
+      .product-gallery__thumb { @apply aspect-square rounded-[10px] overflow-hidden border-2 border-transparent opacity-70 cursor-pointer; }
+      .product-gallery__thumb.is-active { border-color: var(--color-dark); @apply opacity-100; }
+      .product-gallery__thumb img { @apply w-full h-full object-cover; }
+      .product-info { @apply flex flex-col gap-6 pt-3; }
+      .product-info__title { @apply font-display text-4xl md:text-6xl leading-[0.95] uppercase; }
+      .product-info__price-row { @apply flex items-center gap-4; }
+      .product-info__price { @apply text-2xl font-medium; }
+      .product-info__desc { @apply text-base leading-relaxed; color: var(--color-muted); }
+      .product-info__purchase { @apply flex gap-3.5 items-center py-5 border-y; border-color: var(--color-border); }
+      .qty-stepper { @apply inline-flex items-center border rounded-full h-12 px-2; border-color: var(--color-dark); }
+      .qty-stepper__btn { @apply w-8 h-8 flex items-center justify-center text-lg rounded-full; }
+      .qty-stepper__val { @apply min-w-[36px] text-center font-medium; }
+      .accordion__item { @apply border-b; border-color: var(--color-border); }
+      .accordion__trigger { @apply w-full py-5 flex items-center justify-between text-sm font-semibold uppercase tracking-wide text-left; }
+      .accordion__icon { @apply w-4 h-4 transition-transform; }
+      .accordion__item.is-open .accordion__icon { @apply rotate-45; }
+      .accordion__content { @apply max-h-0 overflow-hidden transition-all duration-300; }
+      .accordion__body { @apply pb-5 text-[15px] leading-relaxed; color: var(--color-muted); }
+
+      .two-col-section, .dashboard-section { @apply px-5 py-10 md:px-10 md:py-12 pb-24; }
+      .two-col-layout { @apply max-w-[1440px] mx-auto grid grid-cols-1 lg:grid-cols-[1.35fr_0.65fr] gap-12 items-start; }
+      .summary-card { @apply rounded-[20px] p-8 flex flex-col gap-5 lg:sticky lg:top-24; background: var(--color-cream); }
+      .summary-card__title { @apply font-display text-3xl uppercase; }
+      .summary-row { @apply flex justify-between text-[15px]; color: var(--color-muted); }
+      .summary-row--total { @apply pt-4 border-t text-lg font-semibold; border-color: var(--color-border); color: var(--color-dark); }
+      .shipping-progress { @apply rounded-[10px] p-4 border mb-6; background: var(--color-white); border-color: var(--color-border); }
+      .shipping-progress__bar { @apply h-1.5 rounded-full overflow-hidden mt-2.5; background: var(--color-sand); }
+      .shipping-progress__fill { @apply h-full rounded-full transition-all duration-500; background: var(--color-olive); }
+      .card-box { @apply border rounded-[20px] p-7 md:p-8; background: var(--color-white); border-color: var(--color-border); }
+      .choice-card { @apply flex items-start gap-3.5 p-4 border rounded-[10px] cursor-pointer; border-color: var(--color-border); }
+      .choice-card.is-selected { border-color: var(--color-dark); background: var(--color-light-cream); }
+
+      .auth-section { @apply min-h-[calc(100vh-64px)] flex items-center px-5 py-12 md:px-10; background: var(--color-cream); }
+      .auth-card { @apply max-w-[1080px] w-full mx-auto rounded-[20px] overflow-hidden grid grid-cols-1 md:grid-cols-[0.9fr_1.1fr] shadow-2xl; background: var(--color-white); }
+      .auth-card__aside { @apply p-8 md:p-12 flex flex-col justify-between gap-8; background: var(--color-olive); color: #f7f4ef; }
+      .auth-card__main { @apply p-8 md:p-11 flex flex-col gap-7; }
+      .tabs { @apply flex gap-6 border-b; border-color: var(--color-border); }
+      .tab-btn { @apply py-3 text-[13px] font-semibold uppercase tracking-wider relative; color: var(--color-muted); }
+      .tab-btn.is-active { color: var(--color-dark); }
+      .tab-btn.is-active::after { content: ''; @apply absolute -bottom-px left-0 right-0 h-0.5; background: var(--color-dark); }
+
+      .dashboard-layout { @apply max-w-[1440px] mx-auto grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-8 lg:gap-12 items-start; }
+      .dashboard-nav { @apply rounded-[20px] p-5 flex flex-col gap-1.5 lg:sticky lg:top-24; background: var(--color-cream); }
+      .dashboard-nav__btn { @apply flex items-center justify-between px-4 py-3 rounded-[10px] text-[13px] font-medium uppercase tracking-wide text-left transition-colors; color: var(--color-muted); }
+      .dashboard-nav__btn.is-active, .dashboard-nav__btn:hover { background: var(--color-dark); color: var(--color-white); }
+      .stats-grid { @apply grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-8; }
+      .stat-card { @apply rounded-[10px] p-6 flex flex-col gap-2; background: var(--color-cream); }
+      .stat-card__label { @apply text-[11px] font-semibold uppercase tracking-wider; color: var(--color-muted); }
+      .stat-card__value { @apply font-display text-4xl leading-none; }
+      .data-table-wrap { @apply overflow-x-auto border rounded-[20px]; border-color: var(--color-border); background: var(--color-white); }
+      .data-table { @apply w-full border-collapse text-left; }
+      .data-table th { @apply text-[11px] font-semibold uppercase tracking-wider px-5 py-4 border-b; color: var(--color-muted); border-color: var(--color-border); background: var(--color-light-cream); }
+      .data-table td { @apply px-5 py-4 text-sm border-b align-middle; border-color: var(--color-border); }
+      .data-table tr:last-child td { @apply border-b-0; }
+
+      .modal-overlay { @apply fixed inset-0 z-[9998] flex items-center justify-center p-5 opacity-0 invisible transition-all; background: rgba(28,25,22,0.55); }
+      .modal-overlay.is-open { @apply opacity-100 visible; }
+      .modal { @apply w-full max-w-[620px] max-h-[90vh] overflow-y-auto rounded-[20px] p-8; background: var(--color-white); }
+      .modal__header { @apply flex items-center justify-between pb-4 mb-6 border-b; border-color: var(--color-border); }
+      .modal__title { @apply font-display text-3xl uppercase; }
+
+      .editorial-split { @apply grid grid-cols-1 md:grid-cols-2 rounded-[20px] overflow-hidden; background: var(--color-olive); color: #f7f4ef; }
+      .editorial-split__image { @apply min-h-[360px] md:min-h-[460px] overflow-hidden; }
+      .editorial-split__image img { @apply w-full h-full object-cover grayscale transition-all duration-700; }
+      .editorial-split:hover .editorial-split__image img { @apply scale-105 grayscale-0; }
+      .editorial-split__body { @apply p-8 md:p-12 flex flex-col justify-center gap-5; }
+
+      .marquee { @apply py-4 overflow-hidden; background: #0e0c0b; }
+      .marquee__track { @apply flex items-center whitespace-nowrap w-max; animation: marqueeScroll 30s linear infinite; }
+      .marquee__item { @apply font-display text-lg tracking-wider uppercase mr-10; color: #f7f4ef; }
+      .marquee__divider { @apply text-sm opacity-40 mr-10; color: #f7f4ef; }
+
+      .footer { @apply px-5 pt-16 pb-8 md:px-10 md:pt-24; background: #0e0c0b; color: #f7f4ef; }
+      .footer__container { @apply max-w-[1440px] mx-auto; }
+      .footer__grid { @apply grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr] gap-10 pb-16 border-b border-white/15; }
+      .footer__brand { @apply flex flex-col gap-4; }
+      .footer__logo { @apply font-display text-3xl tracking-wider; }
+      .footer__tagline { @apply text-sm opacity-60 max-w-[300px]; }
+      .footer__column { @apply flex flex-col gap-4; }
+      .footer__heading { @apply font-display text-xl uppercase tracking-wide; }
+      .footer__list { @apply flex flex-col gap-2.5; }
+      .footer__link { @apply text-sm opacity-60 hover:opacity-100 transition-opacity; }
+      .footer__bottom { @apply flex flex-wrap justify-between items-center pt-6 gap-3; }
+      .footer__copyright { @apply text-xs opacity-40; }
+      .footer__legal { @apply flex gap-6; }
+
+      .cart-overlay { @apply fixed inset-0 z-[9998] opacity-0 invisible transition-all; background: rgba(28,25,22,0.5); }
+      .cart-overlay.is-open { @apply opacity-100 visible; }
+      .cart-drawer { @apply fixed top-0 right-0 z-[9999] w-full sm:w-[440px] h-screen flex flex-col translate-x-full invisible transition-all duration-300 shadow-2xl; background: var(--color-white); }
+      .cart-drawer.is-open { @apply translate-x-0 visible; }
+      .cart-drawer__header { @apply flex items-center justify-between px-8 py-6 border-b; border-color: var(--color-border); }
+      .cart-drawer__title { @apply font-display text-2xl uppercase; }
+      .cart-drawer__close { @apply w-9 h-9 rounded-full border flex items-center justify-center; border-color: var(--color-border); }
+      .cart-drawer__close svg { @apply w-4 h-4; }
+      .cart-drawer__body { @apply flex-1 overflow-y-auto px-8 py-6; }
+      .cart-drawer__empty { @apply flex flex-col items-center justify-center h-full gap-5 text-center; color: var(--color-muted); }
+      .cart-drawer__footer { @apply px-8 py-5 border-t flex flex-col gap-3; border-color: var(--color-border); }
+      .cart-drawer__subtotal { @apply flex justify-between items-center text-base font-semibold; }
+      .cart-drawer__shipping-note { @apply text-xs text-center; color: var(--color-muted); }
+      .cart-item { @apply flex gap-4 py-4 border-b; border-color: var(--color-border); }
+      .cart-item__image { @apply w-20 h-20 rounded-sm overflow-hidden shrink-0; background: var(--color-cream); }
+      .cart-item__image img { @apply w-full h-full object-cover; }
+      .cart-item__details { @apply flex-1 flex flex-col gap-1; }
+      .cart-item__name { @apply text-sm font-medium; }
+      .cart-item__price { @apply text-sm; color: var(--color-muted); }
+      .cart-item__quantity { @apply flex items-center gap-3 mt-2; }
+      .cart-item__qty-btn { @apply w-7 h-7 border rounded-full flex items-center justify-center text-sm; border-color: var(--color-border); }
+      .cart-item__qty-value { @apply text-sm font-medium min-w-[20px] text-center; }
+      .cart-item__remove { @apply text-xs underline ml-auto cursor-pointer; color: var(--color-muted); }
+
+      .cart-popup { @apply fixed top-20 right-4 sm:right-10 z-[10001] w-[calc(100%-32px)] sm:w-[400px] rounded-[20px] p-6 shadow-2xl border opacity-0 invisible -translate-y-2 transition-all; background: var(--color-white); border-color: var(--color-border); }
+      .cart-popup.is-visible { @apply opacity-100 visible translate-y-0; }
+      .cart-popup__header { @apply flex items-center justify-between mb-4; }
+      .cart-popup__success { @apply flex items-center gap-2 text-sm font-semibold; }
+      .cart-popup__success svg { @apply w-5 h-5 text-emerald-600; }
+      .cart-popup__close { @apply w-8 h-8 rounded-full flex items-center justify-center; }
+      .cart-popup__close svg { @apply w-4 h-4; }
+      .cart-popup__product { @apply flex gap-3.5 p-3.5 rounded-[10px] mb-4; background: var(--color-cream); }
+      .cart-popup__product-img { @apply w-16 h-16 rounded-sm overflow-hidden shrink-0; }
+      .cart-popup__product-img img { @apply w-full h-full object-cover; }
+      .cart-popup__product-info { @apply flex flex-col gap-1; }
+      .cart-popup__product-name { @apply text-sm font-medium; }
+      .cart-popup__product-price { @apply text-[13px]; color: var(--color-muted); }
+      .cart-popup__rec-title { @apply text-xs font-medium uppercase tracking-wide mb-3; color: var(--color-muted); }
+      .cart-popup__rec-items { @apply flex gap-2.5 overflow-x-auto pb-1 mb-4; }
+      .cart-popup__rec-item { @apply shrink-0 w-[100px] cursor-pointer; }
+      .cart-popup__rec-img { @apply w-[100px] h-[100px] rounded-sm overflow-hidden mb-1.5; background: var(--color-cream); }
+      .cart-popup__rec-img img { @apply w-full h-full object-cover; }
+      .cart-popup__rec-name { @apply text-[11px] font-medium truncate block; }
+      .cart-popup__rec-price { @apply text-[11px]; color: var(--color-muted); }
+      .cart-popup__actions { @apply flex gap-2.5; }
+      .cart-popup__actions .btn { @apply flex-1 px-5 py-3 text-xs; }
+
+      .toast { @apply fixed bottom-7 right-7 z-[10005] px-5 py-3.5 rounded-full text-[13px] font-medium shadow-xl opacity-0 translate-y-4 pointer-events-none transition-all; background: var(--color-dark); color: var(--color-white); }
+      .toast.is-visible { @apply opacity-100 translate-y-0; }
+    }
+
+    @keyframes marqueeScroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+    [data-reveal] { opacity: 0; transform: translateY(36px); transition: opacity 0.8s var(--ease-out), transform 0.8s var(--ease-out); }
+    [data-reveal].is-visible { opacity: 1; transform: translateY(0); }
+    .reveal-item { opacity: 0; transform: translate3d(0, var(--reveal-y, 30px), 0); transition: opacity 0.8s var(--ease-out) var(--reveal-delay, 0ms), transform 0.8s var(--ease-out) var(--reveal-delay, 0ms); }
+    .reveal-item.is-revealed { opacity: 1; transform: none; }
+    .custom-cursor { position: fixed; top: 0; left: 0; width: 8px; height: 8px; margin: -4px 0 0 -4px; z-index: 10002; pointer-events: none; opacity: 0; will-change: transform; transition: opacity 0.2s ease; }
+    .custom-cursor::after { content: ''; display: block; width: 100%; height: 100%; border-radius: 50%; background: rgba(247,244,239,0.95); box-shadow: 0 0 0 1px rgba(28,25,22,0.55); transition: transform 0.35s var(--ease-out); }
+    .custom-cursor.is-visible { opacity: 1; }
+    .custom-cursor.is-active::after { transform: scale(4); background: rgba(247,244,239,0.2); }
+  </style>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✦</text></svg>">
+</head>
+<body>
+
+  <div class="page-transition">
+    <div class="page-transition__logo">DESKSPACE</div>
+  </div>
+
+  <!-- NAVIGATION -->
+  <nav class="nav" data-nav>
+    <div class="nav__inner">
+      <a href="admin.html" class="nav__logo">DESKSPACE® <span style="font-family:var(--font-body);font-size:11px;letter-spacing:0.06em;opacity:0.6;margin-left:6px;">ADMIN</span></a>
+      <div class="nav__actions">
+        <button class="nav__action-btn nav__theme-toggle" aria-label="Toggle dark mode" data-theme-toggle>
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Mobile Nav Overlay -->
+  <div class="nav__mobile-overlay" data-mobile-menu>
+    <div class="nav__mobile-inner">
+      <div class="nav__mobile-header">
+        <span class="nav__mobile-title">Menu</span>
+        <button class="nav__mobile-close" data-menu-close>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="nav__mobile-links">
+        <a href="shop.html" class="nav__mobile-link">Shop All</a>
+        <a href="collections.html" class="nav__mobile-link">Collections</a>
+      </div>
+      <div class="nav__mobile-footer">
+        <a href="account.html" class="nav__mobile-link" data-account-link>Account</a>
+        <a href="cart.html" class="nav__mobile-link">Cart (<span data-cart-count-mobile>0</span>)</a>
+      </div>
+    </div>
+  </div>
+
+  <main class="page-main">
+    <header class="page-hero page-hero--olive">
+      <div class="page-hero__inner">
+        <div class="breadcrumb">
+          <a href="../index.html">Home</a>
+          <span>/</span>
+          <span>Admin Workspace</span>
+        </div>
+        <h1 class="page-hero__title">Admin Studio.</h1>
+        <p class="page-hero__subtitle">Manage products, categories, inventory, and customer orders.</p>
+      </div>
+    </header>
+
+    <section class="dashboard-section">
+      <div class="dashboard-layout" data-tab-group>
+        <!-- Sidebar -->
+        <aside class="dashboard-nav" data-reveal>
+          <button type="button" class="dashboard-nav__btn is-active" data-tab-target="overview">
+            <span>Overview</span><span>→</span>
+          </button>
+          <button type="button" class="dashboard-nav__btn" data-tab-target="products">
+            <span>Products</span><span>→</span>
+          </button>
+          <button type="button" class="dashboard-nav__btn" data-tab-target="categories">
+            <span>Categories</span><span>→</span>
+          </button>
+          <button type="button" class="dashboard-nav__btn" data-tab-target="orders">
+            <span>Orders</span><span>→</span>
+          </button>
+          <button type="button" class="dashboard-nav__btn" data-tab-target="customers">
+            <span>Customers</span><span>→</span>
+          </button>
+          <button type="button" id="admin-signout-btn" class="dashboard-nav__btn" style="margin-top: 12px; color: var(--color-accent);">
+            <span>Sign Out</span><span>→</span>
+          </button>
+        </aside>
+
+        <!-- Main Content -->
+        <div>
+          <!-- OVERVIEW TAB -->
+          <div data-tab-panel="overview">
+            <div class="stats-grid" data-reveal>
+              <div class="stat-card">
+                <span class="stat-card__label">Total Revenue</span>
+                <span class="stat-card__value" id="stat-revenue">Rs. 0</span>
+              </div>
+              <div class="stat-card">
+                <span class="stat-card__label">Total Orders</span>
+                <span class="stat-card__value" id="stat-orders">0</span>
+              </div>
+              <div class="stat-card">
+                <span class="stat-card__label">Active Products</span>
+                <span class="stat-card__value" id="stat-products">0</span>
+              </div>
+              <div class="stat-card">
+                <span class="stat-card__label">Low Stock</span>
+                <span class="stat-card__value" id="stat-low-stock" style="color: var(--color-accent);">0</span>
+              </div>
+            </div>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
+              <h2 style="font-family: var(--font-display); font-size: 32px; text-transform: uppercase;">Recent Orders</h2>
+            </div>
+            <div class="data-table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Order #</th>
+                    <th>Customer</th>
+                    <th>Date</th>
+                    <th>Status</th>
+                    <th>Total</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-recent-orders-tbody">
+                  <tr><td colspan="5" style="text-align:center;color:var(--color-muted);">Loading...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- PRODUCTS TAB -->
+          <div data-tab-panel="products" style="display: none;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:24px; flex-wrap:wrap; gap:12px;">
+              <h2 style="font-family: var(--font-display); font-size: 36px; text-transform: uppercase;">Products</h2>
+              <button type="button" class="btn btn--primary btn--sm" data-modal-open="#product-modal">+ Add Product</button>
+            </div>
+            <div class="data-table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Product</th>
+                    <th>SKU</th>
+                    <th>Category</th>
+                    <th>Price</th>
+                    <th>Stock</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-products-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- CATEGORIES TAB -->
+          <div data-tab-panel="categories" style="display: none;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:24px; flex-wrap:wrap; gap:12px;">
+              <h2 style="font-family: var(--font-display); font-size: 36px; text-transform: uppercase;">Categories</h2>
+              <button type="button" class="btn btn--primary btn--sm" data-modal-open="#category-modal">+ Add Category</button>
+            </div>
+            <div class="data-table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Slug</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-categories-tbody">
+                  <tr><td colspan="4" style="text-align:center;color:var(--color-muted);">Loading...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- ORDERS TAB -->
+          <div data-tab-panel="orders" style="display: none;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:24px; flex-wrap:wrap; gap:12px;">
+              <h2 style="font-family: var(--font-display); font-size: 36px; text-transform: uppercase;">Manage Orders</h2>
+              <select class="shop-sort" id="admin-orders-filter" aria-label="Filter orders by status">
+                <option value="all">All Statuses</option>
+                <option value="pending">Pending</option>
+                <option value="confirmed">Confirmed</option>
+                <option value="processing">Processing</option>
+                <option value="shipped">Shipped</option>
+                <option value="delivered">Delivered</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+            </div>
+            <div class="data-table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Order #</th>
+                    <th>Customer</th>
+                    <th>Payment</th>
+                    <th>Total</th>
+                    <th>Status</th>
+                    <th>Update Status</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-orders-tbody">
+                  <tr><td colspan="6" style="text-align:center;color:var(--color-muted);">Loading...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <!-- CUSTOMERS TAB -->
+          <div data-tab-panel="customers" style="display: none;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:24px; flex-wrap:wrap; gap:12px;">
+              <h2 style="font-family: var(--font-display); font-size: 36px; text-transform: uppercase;">Customers</h2>
+            </div>
+            <div class="data-table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Joined</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-customers-tbody">
+                  <tr><td colspan="5" style="text-align:center;color:var(--color-muted);">Loading...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Product Modal -->
+  <div class="modal-overlay" id="product-modal">
+    <div class="modal">
+      <div class="modal__header">
+        <h3 class="modal__title">Product Details</h3>
+        <button type="button" class="cart-drawer__close" data-modal-close>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <form class="form-grid" id="admin-product-form">
+        <div class="form-group form-group--full">
+          <label class="form-label">Product Name</label>
+          <input class="form-input" name="name" type="text" placeholder="Brass Pen Holder" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">SKU</label>
+          <input class="form-input" name="sku" type="text" placeholder="DS-DSK-002" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Category</label>
+          <select class="form-select" name="category_id" id="admin-product-category" required></select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Price (PKR)</label>
+          <input class="form-input" name="price" type="number" step="0.01" min="0.01" placeholder="4200" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Stock Quantity</label>
+          <input class="form-input" name="stock_quantity" type="number" min="0" placeholder="20" required>
+        </div>
+        <div class="form-group form-group--full">
+          <label class="form-label">Image Path (Optional)</label>
+          <input class="form-input" name="image_path" type="text" maxlength="500" placeholder="/assets/images/brass-pen-holder.jpg">
+        </div>
+        <div class="form-group form-group--full">
+          <label class="form-label">Description</label>
+          <textarea class="form-textarea" name="description" placeholder="Materials, dimensions, and craft notes..."></textarea>
+        </div>
+        <div class="form-group form-group--full" style="flex-direction:row; justify-content:flex-end; gap:12px;">
+          <button type="button" class="btn btn--secondary btn--sm" data-modal-close>Cancel</button>
+          <button type="submit" class="btn btn--primary btn--sm">Save Product</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Category Modal -->
+  <div class="modal-overlay" id="category-modal">
+    <div class="modal">
+      <div class="modal__header">
+        <h3 class="modal__title">Category Details</h3>
+        <button type="button" class="cart-drawer__close" data-modal-close>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <form class="form-grid" id="admin-category-form">
+        <div class="form-group form-group--full">
+          <label class="form-label">Category Name</label>
+          <input class="form-input" name="name" type="text" minlength="2" maxlength="100" placeholder="Writing Instruments" required>
+        </div>
+        <div class="form-group form-group--full">
+          <label class="form-label">Description (Optional)</label>
+          <textarea class="form-textarea" name="description" style="min-height: 90px;" placeholder="Fountain pens, rollerballs, and writing sets..."></textarea>
+        </div>
+        <div class="form-group form-group--full">
+          <label class="form-label">Image Path (Optional)</label>
+          <input class="form-input" name="image_path" type="text" maxlength="500" placeholder="/assets/images/writing-instruments.jpg">
+        </div>
+        <div class="form-group form-group--full" style="flex-direction:row; justify-content:flex-end; gap:12px;">
+          <button type="button" class="btn btn--secondary btn--sm" data-modal-close>Cancel</button>
+          <button type="submit" class="btn btn--primary btn--sm">Save Category</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- FOOTER -->
+  <footer class="footer" style="padding: 48px 40px 28px;">
+    <div class="footer__container">
+      <div class="footer__bottom" style="padding-top: 0; border-top: none;">
+        <a href="admin.html" class="footer__logo" style="font-size: 22px;">DESKSPACE® ADMIN</a>
+        <p class="footer__copyright">© 2026 DeskSpace. Internal Admin Workspace.</p>
+      </div>
+    </div>
+  </footer>
+
+  <!-- CART DRAWER -->
+  <div class="cart-overlay" data-cart-overlay></div>
+  <aside class="cart-drawer" data-cart-drawer>
+    <div class="cart-drawer__header">
+      <h3 class="cart-drawer__title">Your Cart</h3>
+      <button class="cart-drawer__close" data-cart-close>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="cart-drawer__body" data-cart-items>
+      <div class="cart-drawer__empty" data-cart-empty>
+        <p>Your cart is empty</p>
+        <a href="shop.html" class="btn btn--primary">Continue Shopping</a>
+      </div>
+    </div>
+    <div class="cart-drawer__footer" data-cart-footer style="display: none;">
+      <div class="cart-drawer__subtotal">
+        <span>Subtotal</span>
+        <span data-cart-subtotal>Rs. 0</span>
+      </div>
+      <p class="cart-drawer__shipping-note">Free shipping on orders over Rs. 5,000</p>
+      <a href="checkout.html" class="btn btn--primary btn--full">Checkout</a>
+      <a href="cart.html" class="btn btn--secondary btn--full">View Cart</a>
+    </div>
+  </aside>
+
+  <script src="../js/ui.js"></script>
+  <script src="../js/api.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const { getAuthSession, clearAuthSession } = window.DeskSpaceUI;
+      const session = getAuthSession();
+      if (!session) {
+        window.location.href = 'login.html';
+        return;
+      }
+      if (session.role !== 'admin') {
+        window.location.href = 'account.html';
+        return;
+      }
+
+      document.getElementById('admin-signout-btn')?.addEventListener('click', () => {
+        clearAuthSession();
+        window.location.href = 'login.html';
+      });
+    });
+  </script>
+</body>
+</html>

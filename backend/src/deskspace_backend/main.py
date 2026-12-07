@@ -17,6 +17,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from deskspace_backend.core.config import configure_logging, settings
 from deskspace_backend.routers import auth, categories, products
 from deskspace_backend.routers.admin import categories as admin_categories
+from deskspace_backend.routers.admin import customers as admin_customers
 from deskspace_backend.routers.admin import orders as admin_orders
 from deskspace_backend.routers.admin import products as admin_products
 from deskspace_backend.routers.customer import cart as customer_cart
@@ -157,6 +158,7 @@ app.include_router(customer_cart.router, prefix="/customer")
 
 # Admin endpoints
 app.include_router(admin_categories.router, prefix="/admin")
+app.include_router(admin_customers.router, prefix="/admin")
 app.include_router(admin_orders.router, prefix="/admin")
 app.include_router(admin_products.router, prefix="/admin")
 

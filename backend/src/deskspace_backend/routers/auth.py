@@ -43,6 +43,17 @@ def register(
     return UserResponse.from_user_model(user)
 
 
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+def delete_my_account(
+    user: CurrentUserDep,
+    session: SessionDep,
+) -> None:
+    """Deactivate the authenticated user's account."""
+    user.is_active = False
+    session.add(user)
+    session.commit()
+
+
 @router.post("/login")
 def login(
     session: SessionDep,
@@ -74,3 +85,14 @@ def get_current_user_info(user: CurrentUserDep) -> UserResponse:
     Requires a valid ``Authorization: Bearer <token>`` header.
     """
     return UserResponse.from_user_model(user)
+
+
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+def delete_my_account(
+    user: CurrentUserDep,
+    session: SessionDep,
+) -> None:
+    """Deactivate the authenticated user's account."""
+    user.is_active = False
+    session.add(user)
+    session.commit()

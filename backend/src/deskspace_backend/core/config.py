@@ -43,7 +43,7 @@ class Settings(BaseSettings):
     database_url: str
     redis_url: str
 
-    cors_origins: list[str] = ["http://localhost:5500"]
+    cors_origins: list[str] = ["http://localhost:5501", "http://127.0.0.1:5501"]
 
     jwt_secret_key: SecretStr = Field(min_length=64)
     jwt_algorithm: Literal["HS256"] = "HS256"
