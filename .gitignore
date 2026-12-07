@@ -155,7 +155,6 @@ for me/
 .cline/
 .clinerules/
 .env
-FORMEHEHE/
 .cline/
 .clinerules/rc
 .venv
@@ -227,3 +226,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+FORMEHEHE/
+.cline/
+.clinerules
+.pytest_cache/
