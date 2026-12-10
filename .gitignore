@@ -152,11 +152,7 @@ activemq-data/
 # Environments
 .env
 for me/
-.cline/
-.clinerules/
 .env
-.cline/
-.clinerules/rc
 .venv
 env/
 venv/
